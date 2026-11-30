@@ -32,7 +32,6 @@ dependencies = [
     "jsonschema>=4.25,<5",
     "protobuf>=7.35.1",
     "referencing>=0.36,<1",
-    "rfc8785>=0.1.4,<1",
 ]
 
 
@@ -46,6 +45,7 @@ dev = [
     "pytest-asyncio>=1",
     "pytest-cov>=6.2",
     "pyyaml>=6.0",
+    "rfc8785>=0.1.4,<1",
     "ruff>=0.12",
     "types-grpcio",
     "types-grpcio-health-checking",

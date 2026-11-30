@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-import hashlib
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any, Final, cast
 from uuid import UUID
 
+from stateforge_protocol import _native
 from stateforge_protocol.sfp import _validation
 from stateforge_protocol.sfp.manifest.v1 import (
     _presentation,
@@ -230,7 +230,7 @@ def compute_manifest_revision(
             "providerInstanceId": provider_instance_id,
         }
     )
-    return "sha256:" + hashlib.sha256(preimage).hexdigest()
+    return _native.sha256_fingerprint(preimage)
 
 
 def compute_presentation_revision(
@@ -253,7 +253,7 @@ def compute_presentation_revision(
             "providerInstanceId": provider_instance_id,
         }
     )
-    return "sha256:" + hashlib.sha256(preimage).hexdigest()
+    return _native.sha256_fingerprint(preimage)
 
 
 def validate_presentation_document(

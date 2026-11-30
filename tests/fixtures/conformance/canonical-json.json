@@ -1,0 +1,32 @@
+[
+  {
+    "name": "scalar-and-array-types",
+    "input": "[null,false,true,0,-1,1.0,-0.0,\"[]\",{},[]]",
+    "canonical": "[null,false,true,0,-1,1,0,\"[]\",{},[]]",
+    "fingerprint": "sha256:1f3af473f253625ec9428ee48771f46009fc59cc9245477ec7d577ccaaa83885"
+  },
+  {
+    "name": "ecmascript-number-notation",
+    "input": "[333333333.33333329,1e-7,1e-6,1e20,1e21,-0.000001,5e-324,1.7976931348623157e308,2.2250738585072014e-308,9007199254740992.0,9007199254740991,-9007199254740991]",
+    "canonical": "[333333333.3333333,1e-7,0.000001,100000000000000000000,1e+21,-0.000001,5e-324,1.7976931348623157e+308,2.2250738585072014e-308,9007199254740992,9007199254740991,-9007199254740991]",
+    "fingerprint": "sha256:b91cc72a2daf5c3024b1ca2aa3ba511eed826944af362af8f4792244cf0073e9"
+  },
+  {
+    "name": "utf16-key-order-and-escapes",
+    "input": "{\"\\ufb01\":\"ligature\",\"\\ud83d\\ude00\":\"astral\",\"A\":{\"\\\\\":0,\"\\r\":1,\"\\\"\":2},\"\\t\":\"\\u0000\\b\\f\\n\\r\\t\\u001f\\\\/\\\"\",\"\\u2028\":\"/<>&\\u2029\",\"e\\u0301\":1,\"\\u00e9\":2}",
+    "canonical": "{\"\\t\":\"\\u0000\\b\\f\\n\\r\\t\\u001f\\\\/\\\"\",\"A\":{\"\\r\":1,\"\\\"\":2,\"\\\\\":0},\"e\u0301\":1,\"\u00e9\":2,\"\u2028\":\"/<>&\u2029\",\"\ud83d\ude00\":\"astral\",\"\ufb01\":\"ligature\"}",
+    "fingerprint": "sha256:d42d39d042ec8c856bd5d3e10583d0434c41085deb9de2adc8bc4cba4a4ab80a"
+  },
+  {
+    "name": "nested-members-and-array-order",
+    "input": "{\"z\":[{\"z\":1,\"a\":2},[2,1]],\"a\":{\"b\":null,\"a\":true}}",
+    "canonical": "{\"a\":{\"a\":true,\"b\":null},\"z\":[{\"a\":2,\"z\":1},[2,1]]}",
+    "fingerprint": "sha256:03c47459547e7c5329c594c8cc80cbe208bdd4f8cba87df76257f14b317c2cc7"
+  },
+  {
+    "name": "negative-zero",
+    "input": "-0.0",
+    "canonical": "0",
+    "fingerprint": "sha256:5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9"
+  }
+]

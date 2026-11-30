@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-import hashlib
 from typing import Final
 
+from stateforge_protocol import _native
 from stateforge_protocol.sfp import _validation
 from stateforge_protocol.sfp.trigger_publication.v1 import (
     contract,
@@ -233,5 +233,6 @@ def compute_publication_content_fingerprint(
     publication: trigger_publication_pb2.TriggerPublication,
 ) -> str:
     """Return the stable digest used to detect conflicting ID reuse."""
-    digest = hashlib.sha256(canonical_publication_content(publication))
-    return f"sha256:{digest.hexdigest()}"
+    return _native.sha256_fingerprint(
+        canonical_publication_content(publication)
+    )

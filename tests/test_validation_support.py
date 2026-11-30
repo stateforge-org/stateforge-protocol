@@ -2,11 +2,13 @@
 
 import ast
 import importlib
+import json
 from pathlib import Path
 
 import pytest
 from google.protobuf.struct_pb2 import ListValue, Struct
 
+from stateforge_protocol import _native
 from stateforge_protocol.sfp import _validation
 
 _SOURCE_ROOT = (
@@ -176,6 +178,90 @@ def test_shared_context_bounds_canonical_json() -> None:
         context.canonicalize_json(
             float("nan"),
             maximum_bytes=None,
+            limit_message="canonical limit",
+            invalid_message="invalid canonical value",
+        )
+
+
+@pytest.mark.parametrize(
+    "case",
+    json.loads(
+        (
+            Path(__file__).parent
+            / "fixtures"
+            / "conformance"
+            / "canonical-json.json"
+        ).read_text(encoding="utf-8")
+    ),
+    ids=lambda case: case["name"],
+)
+def test_canonical_bytes_and_fingerprints_match_shared_vectors(
+    case: dict[str, str],
+) -> None:
+    context = _validation.ValidationContext(ExampleValidationError)
+    value = json.loads(case["input"])
+    expected = case["canonical"].encode()
+    actual = context.canonicalize_json(
+        value,
+        maximum_bytes=len(expected),
+        limit_message="canonical limit",
+        invalid_message="invalid canonical value",
+    )
+    assert actual == expected
+    assert _native.sha256_fingerprint(actual) == case["fingerprint"]
+    with pytest.raises(ExampleValidationError, match="canonical limit"):
+        context.canonicalize_json(
+            value,
+            maximum_bytes=len(expected) - 1,
+            limit_message="canonical limit",
+            invalid_message="invalid canonical value",
+        )
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        -(2**53),
+        2**53,
+        2**100,
+        float("inf"),
+        b"bytes",
+        {1: True},
+        {"\ud800": 0},
+    ],
+)
+def test_rejects_noninteroperable_json_without_echoing_values(
+    value: object,
+) -> None:
+    context = _validation.ValidationContext(ExampleValidationError)
+    with pytest.raises(ExampleValidationError, match=r"^invalid canonical$"):
+        context.canonicalize_json(
+            value,
+            maximum_bytes=None,
+            limit_message="canonical limit",
+            invalid_message="invalid canonical",
+        )
+
+
+def test_cyclic_python_containers_are_rejected() -> None:
+    context = _validation.ValidationContext(ExampleValidationError)
+    cyclic: list[object] = []
+    cyclic.append(cyclic)
+    with pytest.raises(ExampleValidationError, match="invalid canonical"):
+        context.canonicalize_json(
+            cyclic,
+            maximum_bytes=None,
+            limit_message="canonical limit",
+            invalid_message="invalid canonical value",
+        )
+
+
+def test_byte_limit_stops_before_traversing_the_rest_of_the_array() -> None:
+    context = _validation.ValidationContext(ExampleValidationError)
+    with pytest.raises(ExampleValidationError, match="canonical limit"):
+        context.canonicalize_json(
+            ["already too long", object()],
+            maximum_bytes=8,
             limit_message="canonical limit",
             invalid_message="invalid canonical value",
         )

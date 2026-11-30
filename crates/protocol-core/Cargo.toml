@@ -15,6 +15,9 @@ workspace = true
 [dependencies]
 prost.workspace = true
 prost-types.workspace = true
+ryu-js = "1.0"
+serde_json = "1"
+sha2 = "0.10"
 tonic.workspace = true
 tonic-prost = "0.14"
 uuid.workspace = true
@@ -24,4 +27,4 @@ protoc-bin-vendored = "3"
 tonic-prost-build = "0.14"
 
 [dev-dependencies]
-serde_json = "1"
+serde_json = { version = "1", features = ["float_roundtrip"] }

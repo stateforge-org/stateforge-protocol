@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-import hashlib
 from typing import Final
 
+from stateforge_protocol import _native
 from stateforge_protocol.sfp import _validation
 from stateforge_protocol.sfp.operation_admission.v1 import (
     contract,
@@ -255,5 +255,4 @@ def compute_request_fingerprint(
     invocation: operation_admission_pb2.OperationInvocation,
 ) -> str:
     """Return the canonical fingerprint for one immutable invocation."""
-    digest = hashlib.sha256(canonical_invocation(invocation))
-    return f"sha256:{digest.hexdigest()}"
+    return _native.sha256_fingerprint(canonical_invocation(invocation))

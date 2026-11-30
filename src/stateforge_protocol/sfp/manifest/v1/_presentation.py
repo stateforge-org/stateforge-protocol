@@ -2,15 +2,14 @@
 
 from __future__ import annotations
 
-import hashlib
 import re
 import struct
 import zlib
 from typing import Any, Final, Never, cast
 from xml.etree import ElementTree
 
-import rfc8785
-
+from stateforge_protocol import _native
+from stateforge_protocol.sfp import _validation
 from stateforge_protocol.sfp.manifest.v1 import contract, manifest_pb2
 
 _LOCAL_ASSET_REFERENCE: Final = re.compile(
@@ -176,12 +175,12 @@ def _validate_component(
     if state.component_count > contract.MAX_PRESENTATION_COMPONENTS:
         raise error_type("presentation: component count limit exceeded")
 
-    properties = cast(dict[str, Any], node["properties"])
-    if (
-        len(rfc8785.dumps(properties))
-        > contract.MAX_COMPONENT_PROPERTIES_BYTES
-    ):
-        raise error_type("presentation: component properties limit exceeded")
+    _validation.ValidationContext(error_type).canonicalize_json(
+        node["properties"],
+        maximum_bytes=contract.MAX_COMPONENT_PROPERTIES_BYTES,
+        limit_message="presentation: component properties limit exceeded",
+        invalid_message="presentation: non-interoperable JSON value",
+    )
 
     current_scopes = _extend_repetition_scopes(
         node,
@@ -359,7 +358,7 @@ def _validate_assets(
             or len(asset.content) > contract.MAX_PRESENTATION_ASSET_BYTES
         ):
             raise error_type("presentation: asset byte limit exceeded")
-        expected = "sha256:" + hashlib.sha256(asset.content).hexdigest()
+        expected = _native.sha256_fingerprint(asset.content)
         if digest != expected:
             raise error_type("presentation: asset digest mismatch")
         _validate_asset_content(asset, error_type)

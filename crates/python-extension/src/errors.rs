@@ -12,6 +12,13 @@ create_exception!(
     "The Rust Protocol core rejected a value."
 );
 
+create_exception!(
+    stateforge_protocol._native,
+    CanonicalJsonLimitError,
+    ProtocolValidationError,
+    "The canonical JSON output exceeded its caller-supplied limit."
+);
+
 pub(crate) fn validation_error(error: impl Error) -> PyErr {
     ProtocolValidationError::new_err(error.to_string())
 }

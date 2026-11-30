@@ -4,10 +4,16 @@ mod sfp;
 #[pyo3::pymodule]
 mod _native {
     #[pymodule_export]
-    use super::errors::ProtocolValidationError;
+    use super::errors::{CanonicalJsonLimitError, ProtocolValidationError};
 
     #[pymodule_export]
     use super::sfp::bootstrap::v1::validate_protocol_version;
+
+    #[pymodule_export]
+    use super::sfp::canonical_json::canonicalize_json;
+
+    #[pymodule_export]
+    use super::sfp::fingerprint::sha256_fingerprint;
 
     #[pymodule_export]
     use super::sfp::primitives::{is_uuid4, parse_canonical_uuid4};

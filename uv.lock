@@ -1532,7 +1532,6 @@ dependencies = [
     { name = "jsonschema" },
     { name = "protobuf" },
     { name = "referencing" },
-    { name = "rfc8785" },
 ]
 
 [package.dev-dependencies]
@@ -1545,6 +1544,7 @@ dev = [
     { name = "pytest-asyncio" },
     { name = "pytest-cov" },
     { name = "pyyaml" },
+    { name = "rfc8785" },
     { name = "ruff" },
     { name = "types-grpcio" },
     { name = "types-grpcio-health-checking" },
@@ -1564,7 +1564,6 @@ requires-dist = [
     { name = "jsonschema", specifier = ">=4.25,<5" },
     { name = "protobuf", specifier = ">=7.35.1" },
     { name = "referencing", specifier = ">=0.36,<1" },
-    { name = "rfc8785", specifier = ">=0.1.4,<1" },
 ]
 
 [package.metadata.requires-dev]
@@ -1577,6 +1576,7 @@ dev = [
     { name = "pytest-asyncio", specifier = ">=1" },
     { name = "pytest-cov", specifier = ">=6.2" },
     { name = "pyyaml", specifier = ">=6.0" },
+    { name = "rfc8785", specifier = ">=0.1.4,<1" },
     { name = "ruff", specifier = ">=0.12" },
     { name = "types-grpcio" },
     { name = "types-grpcio-health-checking" },

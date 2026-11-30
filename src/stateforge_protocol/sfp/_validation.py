@@ -7,22 +7,21 @@ would otherwise be repeated across those procedure validators.
 
 from __future__ import annotations
 
-import io
 import json
 from collections.abc import Hashable, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 from importlib.resources import files
-from typing import Any, Generic, TypeVar, cast
+from typing import Generic, TypeVar
 from uuid import UUID
 
-import rfc8785
 from google.protobuf.json_format import Error as ProtoJsonError
 from google.protobuf.json_format import MessageToDict
 from google.protobuf.message import Message
 from google.protobuf.struct_pb2 import ListValue, Struct, Value
 from jsonschema import Draft202012Validator
 
+from stateforge_protocol import _native
 from stateforge_protocol.sfp import primitives
 
 __all__ = ["PackagedSchema", "ValidationContext"]
@@ -282,42 +281,12 @@ class ValidationContext(Generic[_ValidationError]):
         invalid_message: str,
     ) -> bytes:
         """Return RFC 8785 bytes with an optional encoded-output bound."""
-        if maximum_bytes is None:
-            try:
-                return rfc8785.dumps(cast(Any, value))
-            except rfc8785.CanonicalizationError:
-                raise self.error_type(invalid_message) from None
-        stream = _BoundedBuffer(
-            maximum_bytes=maximum_bytes,
-            error_type=self.error_type,
-            message=limit_message,
-        )
         try:
-            rfc8785.dump(cast(Any, value), stream)
-        except rfc8785.CanonicalizationError:
+            return _native.canonicalize_json(value, maximum_bytes)
+        except _native.CanonicalJsonLimitError:
+            raise self.error_type(limit_message) from None
+        except _native.ProtocolValidationError:
             raise self.error_type(invalid_message) from None
-        return stream.getvalue()
-
-
-class _BoundedBuffer(io.BytesIO, Generic[_ValidationError]):
-    """Stop canonical output before it exceeds a caller-owned bound."""
-
-    def __init__(
-        self,
-        *,
-        maximum_bytes: int,
-        error_type: type[_ValidationError],
-        message: str,
-    ) -> None:
-        super().__init__()
-        self._maximum_bytes = maximum_bytes
-        self._error_type = error_type
-        self._message = message
-
-    def write(self, data: bytes, /) -> int:  # type: ignore[override]
-        if self.tell() + len(data) > self._maximum_bytes:
-            raise self._error_type(self._message)
-        return super().write(data)
 
 
 def _selected_value_container(value: Value) -> Struct | ListValue | None:

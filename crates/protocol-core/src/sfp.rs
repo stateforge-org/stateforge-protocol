@@ -1,7 +1,9 @@
 //! Versioned StateForge Protocol procedures.
 
 pub mod bootstrap;
+pub mod canonical_json;
 pub mod capability_assessment;
+pub mod fingerprint;
 pub mod manifest;
 pub mod operation_admission;
 pub mod operation_lifecycle;
