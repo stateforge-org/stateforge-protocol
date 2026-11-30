@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from uuid import UUID
 
-from stateforge_protocol.sfp import primitives
+from stateforge_protocol import _native
 from stateforge_protocol.sfp.bootstrap.v1 import contract as bootstrap_contract
 from stateforge_protocol.sfp.endpoint_discovery.v1 import (
     contract as discovery_contract,
@@ -59,10 +59,7 @@ class EndpointSessionIdentity:
         """Reject identity values outside their owning Protocol contracts."""
         for name in ("provider_instance_id", "provider_runtime_id"):
             value = getattr(self, name)
-            if (
-                not isinstance(value, UUID)
-                or value.version != primitives.CANONICAL_UUID_VERSION
-            ):
+            if not isinstance(value, UUID) or not _native.is_uuid4(value):
                 raise RecoveryContractError(
                     f"{name} must be a canonical UUIDv4"
                 )

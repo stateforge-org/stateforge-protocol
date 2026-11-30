@@ -40,13 +40,22 @@ class ProtocolVersion:
 
     def __post_init__(self) -> None:
         """Translate Python values and delegate version semantics to Rust."""
+        version = bootstrap_pb2.ProtocolVersion()
         try:
-            version = bootstrap_pb2.ProtocolVersion()
             version.major = self.major
-            version.minor = self.minor
-
-            _native.validate_protocol_version(version)
         except (TypeError, ValueError, OverflowError) as error:
+            raise BootstrapValidationError(
+                "SFP major version must be a uint32"
+            ) from error
+        try:
+            version.minor = self.minor
+        except (TypeError, ValueError, OverflowError) as error:
+            raise BootstrapValidationError(
+                "SFP minor version must be a uint32"
+            ) from error
+        try:
+            _native.validate_protocol_version(version)
+        except _native.ProtocolValidationError as error:
             raise BootstrapValidationError(str(error)) from error
 
 

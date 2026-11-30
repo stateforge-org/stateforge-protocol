@@ -164,24 +164,25 @@ def test_rejects_invalid_handshake_response_semantics(change: str) -> None:
 
 
 @pytest.mark.parametrize(
-    ("major", "minor"),
+    ("major", "minor", "diagnostic"),
     [
-        (0, 0),
-        (True, 0),
-        (1, True),
-        (None, 0),
-        (1, None),
-        (-1, 0),
-        (1, -1),
-        (primitives.PROTOBUF_UINT32_MAX + 1, 0),
-        (1, primitives.PROTOBUF_UINT32_MAX + 1),
+        (0, 0, "major version must be a positive uint32"),
+        (True, 0, "major version"),
+        (1, True, "minor version"),
+        (None, 0, "major version"),
+        (1, None, "minor version"),
+        (-1, 0, "major version"),
+        (1, -1, "minor version"),
+        (primitives.PROTOBUF_UINT32_MAX + 1, 0, "major version"),
+        (1, primitives.PROTOBUF_UINT32_MAX + 1, "minor version"),
     ],
 )
 def test_rejects_invalid_protocol_versions(
     major: object,
     minor: object,
+    diagnostic: str,
 ) -> None:
-    with pytest.raises(validation.BootstrapValidationError):
+    with pytest.raises(validation.BootstrapValidationError, match=diagnostic):
         validation.validate_protocol_version(major, minor)
 
 

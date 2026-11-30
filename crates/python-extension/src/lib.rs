@@ -1,12 +1,21 @@
-use pyo3::prelude::*;
-
+mod errors;
 mod sfp;
 
-#[pymodule]
-fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(
-        sfp::bootstrap::v1::validate_protocol_version,
-        module
-    )?)?;
-    Ok(())
+#[pyo3::pymodule]
+mod _native {
+    #[pymodule_export]
+    use super::errors::ProtocolValidationError;
+
+    #[pymodule_export]
+    use super::sfp::bootstrap::v1::validate_protocol_version;
+
+    #[pymodule_export]
+    use super::sfp::primitives::{is_uuid4, parse_canonical_uuid4};
+
+    #[pymodule_export]
+    const PROTOBUF_UINT32_MAX: u32 = u32::MAX;
+
+    #[pymodule_export]
+    const CANONICAL_UUID_VERSION: u8 =
+        stateforge_protocol_core::sfp::primitives::CANONICAL_UUID_VERSION;
 }

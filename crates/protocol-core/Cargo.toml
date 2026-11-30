@@ -17,7 +17,11 @@ prost.workspace = true
 prost-types.workspace = true
 tonic.workspace = true
 tonic-prost = "0.14"
+uuid.workspace = true
 
 [build-dependencies]
 protoc-bin-vendored = "3"
 tonic-prost-build = "0.14"
+
+[dev-dependencies]
+serde_json = "1"

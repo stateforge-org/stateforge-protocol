@@ -106,6 +106,10 @@ def test_stale_or_impossible_identity_is_not_recovery(
             "provider_runtime_id",
             UUID("00000000-0000-1000-8000-000000000000"),
         ),
+        (
+            "provider_instance_id",
+            UUID("11111111-1111-4111-0111-111111111111"),
+        ),
         ("endpoint_generation", 0),
         ("endpoint_generation", True),
         ("session_id", ""),

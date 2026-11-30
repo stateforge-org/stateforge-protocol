@@ -1,8 +1,10 @@
 //! Bootstrap v1 Python bindings.
 
-use pyo3::exceptions::{PyTypeError, PyValueError};
+use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
 use stateforge_protocol_core::sfp::bootstrap::v1::{ProtocolVersion, validation};
+
+use crate::errors::validation_error;
 
 /// Validate an existing Python protobuf ProtocolVersion through the Rust core.
 #[pyfunction]
@@ -17,6 +19,5 @@ pub(crate) fn validate_protocol_version(version: &Bound<'_, PyAny>) -> PyResult<
         major: version.getattr("major")?.extract()?,
         minor: version.getattr("minor")?.extract()?,
     };
-    validation::validate_protocol_version(&wire_version)
-        .map_err(|error| PyValueError::new_err(error.to_string()))
+    validation::validate_protocol_version(&wire_version).map_err(validation_error)
 }
