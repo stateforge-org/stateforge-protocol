@@ -2,6 +2,7 @@
 
 from typing import Final
 
+from stateforge_protocol._native import bootstrap_v1 as _rust
 from stateforge_protocol.sfp.bootstrap.v1 import bootstrap_pb2
 
 SERVICE_NAME: Final = bootstrap_pb2.DESCRIPTOR.services_by_name[
@@ -9,8 +10,8 @@ SERVICE_NAME: Final = bootstrap_pb2.DESCRIPTOR.services_by_name[
 ].full_name
 
 # Serialized protobuf limits enforced at the RPC boundary.
-MAX_REQUEST_BYTES: Final = 64 * 1024
-MAX_RESPONSE_BYTES: Final = 8 * 1024
+MAX_REQUEST_BYTES: Final = _rust.MAX_REQUEST_BYTES
+MAX_RESPONSE_BYTES: Final = _rust.MAX_RESPONSE_BYTES
 
 # The negotiated session identifier is opaque Unicode protocol data.
-MAX_SESSION_ID_CODE_POINTS: Final = 255
+MAX_SESSION_ID_CODE_POINTS: Final = _rust.MAX_SESSION_ID_CODE_POINTS

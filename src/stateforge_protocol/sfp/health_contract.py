@@ -4,6 +4,7 @@ from typing import Final
 
 from grpc_health.v1 import health_pb2
 
+from stateforge_protocol._native import health as _rust
 from stateforge_protocol.sfp.bootstrap.v1 import contract as bootstrap_contract
 from stateforge_protocol.sfp.capability_assessment.v1 import (
     contract as capability_assessment_contract,
@@ -26,8 +27,8 @@ OVERALL_SERVICE_NAME: Final = ""
 PROVIDER_HEALTH_SERVICE: Final = OVERALL_SERVICE_NAME
 
 # Serialized standard Health messages enforced at the RPC boundary.
-MAX_REQUEST_BYTES: Final = 4 * 1024
-MAX_RESPONSE_BYTES: Final = 64
+MAX_REQUEST_BYTES: Final = _rust.MAX_REQUEST_BYTES
+MAX_RESPONSE_BYTES: Final = _rust.MAX_RESPONSE_BYTES
 
 BOOTSTRAP_SERVICE: Final = bootstrap_contract.SERVICE_NAME
 MANIFEST_SERVICE: Final = manifest_contract.SERVICE_NAME
@@ -59,4 +60,4 @@ HEALTH_STATUS_NAMES: Final[tuple[str, ...]] = (
     "SERVICE_UNKNOWN",
 )
 
-MAX_DIAGNOSTIC_CODE_POINTS: Final = 1_024
+MAX_DIAGNOSTIC_CODE_POINTS: Final = _rust.MAX_DIAGNOSTIC_CODE_POINTS

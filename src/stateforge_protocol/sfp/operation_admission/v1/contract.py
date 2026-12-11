@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from typing import Final
 
+from stateforge_protocol._native import operation_admission_v1 as _rust
 from stateforge_protocol.sfp.operation_admission.v1 import (
     operation_admission_pb2,
 )
@@ -12,14 +13,16 @@ SERVICE_NAME: Final = operation_admission_pb2.DESCRIPTOR.services_by_name[
 ].full_name
 
 # Serialized protobuf limits enforced at the RPC boundary.
-MAX_REQUEST_BYTES: Final = 8 * 1024 * 1024
-MAX_RESPONSE_BYTES: Final = 1 * 1024 * 1024
-MAX_ERROR_DETAIL_BYTES: Final = 4 * 1024
+MAX_REQUEST_BYTES: Final = _rust.MAX_REQUEST_BYTES
+MAX_RESPONSE_BYTES: Final = _rust.MAX_RESPONSE_BYTES
+MAX_ERROR_DETAIL_BYTES: Final = _rust.MAX_ERROR_DETAIL_BYTES
 
 # Invocation JSON limits enforced before dynamic manifest-schema validation.
-MAX_PAYLOAD_JSON_DEPTH: Final = 64
-MAX_EXECUTION_CONTEXT_JSON_DEPTH: Final = 64
-MAX_JSON_CONTAINER_ENTRIES: Final = 256
+MAX_PAYLOAD_JSON_DEPTH: Final = _rust.MAX_PAYLOAD_JSON_DEPTH
+MAX_EXECUTION_CONTEXT_JSON_DEPTH: Final = (
+    _rust.MAX_EXECUTION_CONTEXT_JSON_DEPTH
+)
+MAX_JSON_CONTAINER_ENTRIES: Final = _rust.MAX_JSON_CONTAINER_ENTRIES
 
 # Contract-context limits mirrored by the packaged validation schema.
 

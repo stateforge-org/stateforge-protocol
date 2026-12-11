@@ -21,3 +21,22 @@ pub(crate) fn validate_protocol_version(version: &Bound<'_, PyAny>) -> PyResult<
     };
     validation::validate_protocol_version(&wire_version).map_err(validation_error)
 }
+
+#[pyo3::pymodule(submodule)]
+pub(crate) mod bootstrap_v1 {
+    use pyo3::prelude::*;
+    use stateforge_protocol_core::sfp::bootstrap::v1::contract;
+
+    #[pymodule_init]
+    fn init(module: &Bound<'_, PyModule>) -> PyResult<()> {
+        crate::sfp::add_constants!(
+            module,
+            contract,
+            [
+                MAX_REQUEST_BYTES,
+                MAX_RESPONSE_BYTES,
+                MAX_SESSION_ID_CODE_POINTS,
+            ]
+        )
+    }
+}

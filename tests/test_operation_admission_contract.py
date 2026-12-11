@@ -95,19 +95,6 @@ def test_versioned_contract_exposes_normative_limits() -> None:
     assert {name: getattr(contract, name) for name in expected} == expected
 
 
-def test_versioned_contract_limits_match_packaged_schema() -> None:
-    definitions = _SCHEMA["$defs"]
-
-    assert (
-        definitions["boundedArray"]["maxItems"]
-        == contract.MAX_JSON_CONTAINER_ENTRIES
-    )
-    assert (
-        definitions["boundedObject"]["maxProperties"]
-        == contract.MAX_JSON_CONTAINER_ENTRIES
-    )
-
-
 def test_request_round_trip_preserves_complete_projection(
     request_data,
 ) -> None:

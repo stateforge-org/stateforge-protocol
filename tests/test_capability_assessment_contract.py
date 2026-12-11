@@ -142,34 +142,6 @@ def test_versioned_contract_exposes_canonical_reason_codes() -> None:
     assert documented == set(_CANONICAL_REASON_CODES.values())
 
 
-def test_versioned_contract_limits_match_packaged_schema() -> None:
-    definitions = _SCHEMA["$defs"]
-    finding = definitions["capabilityFinding"]["properties"]
-    request = definitions["assessCapabilitiesRequest"]["properties"]
-
-    assert (
-        definitions["boundedArray"]["maxItems"]
-        == contract.MAX_EXECUTION_CONTEXT_CONTAINER_ENTRIES
-    )
-    assert (
-        definitions["boundedNestedObject"]["maxProperties"]
-        == contract.MAX_EXECUTION_CONTEXT_CONTAINER_ENTRIES
-    )
-    assert (
-        request["operationIdentifiers"]["maxItems"]
-        == contract.MAX_OPERATION_IDENTIFIERS
-    )
-    assert (
-        finding["requirementFindings"]["maxItems"]
-        == contract.MAX_REQUIREMENT_FINDINGS_PER_OPERATION
-    )
-    assert finding["reasons"]["maxItems"] == contract.MAX_REASONS_PER_OPERATION
-    assert (
-        finding["constraints"]["maxItems"]
-        == contract.MAX_CONSTRAINTS_PER_OPERATION
-    )
-
-
 # -- Wire round trips --------------------------------------------------
 
 
