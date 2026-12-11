@@ -1,4 +1,4 @@
-//! Provider manifest v1 wire types and normative limits.
+//! Provider manifest v1 wire types, limits, and semantic validation.
 
 tonic::include_proto!("stateforge.sfp.manifest.v1");
 
@@ -12,3 +12,6 @@ mod protojson {
 }
 
 pub mod contract;
+mod presentation;
+mod schema_inspection;
+pub mod validation;
