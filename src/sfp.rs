@@ -3,6 +3,7 @@
 pub mod bootstrap;
 pub mod canonical_json;
 pub mod capability_assessment;
+pub mod endpoint_discovery;
 pub mod fingerprint;
 pub mod health;
 pub mod json_budget;
