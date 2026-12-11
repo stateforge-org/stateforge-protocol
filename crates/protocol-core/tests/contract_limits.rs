@@ -10,7 +10,7 @@ use stateforge_protocol_core::sfp::{
 
 fn packaged_schema(procedure: &str) -> Value {
     let path = Path::new(env!("STATEFORGE_PROTOCOL_REPOSITORY_ROOT")).join(format!(
-        "src/stateforge_protocol/sfp/{procedure}/v1/{procedure}.schema.json"
+        "schemas/stateforge_protocol/sfp/{procedure}/v1/{procedure}.schema.json"
     ));
     let source = std::fs::read_to_string(&path)
         .unwrap_or_else(|error| panic!("read {}: {error}", path.display()));

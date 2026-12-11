@@ -7,7 +7,7 @@ use stateforge_protocol_core::sfp::schema::{SchemaError, SchemaValidator};
 fn packaged_manifest_schema_matches_shared_vectors() {
     let root = Path::new(env!("STATEFORGE_PROTOCOL_REPOSITORY_ROOT"));
     let source = std::fs::read_to_string(
-        root.join("src/stateforge_protocol/sfp/manifest/v1/manifest.schema.json"),
+        root.join("schemas/stateforge_protocol/sfp/manifest/v1/manifest.schema.json"),
     )
     .expect("read the packaged Manifest schema");
     let fixture =

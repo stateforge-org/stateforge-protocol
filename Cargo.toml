@@ -1,7 +1,6 @@
 [workspace]
 members = [
     "crates/protocol-core",
-    "crates/python-extension",
 ]
 resolver = "3"
 
