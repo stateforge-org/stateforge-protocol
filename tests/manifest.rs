@@ -1304,3 +1304,45 @@ fn presentation_document_is_the_canonical_projection() {
         canonical_json::to_vec(&projected, None).unwrap()
     );
 }
+
+#[test]
+fn session_identifiers_are_opaque_bounded_strings_in_both_envelopes() {
+    for (name, definition, field) in [
+        ("request.json", "getManifestRequest", "expectedSessionId"),
+        ("response.json", "getManifestResponse", "sessionId"),
+    ] {
+        let check = |value: Option<Value>| {
+            let mut document = fixture(name);
+            match value {
+                Some(value) => document[field] = value,
+                None => {
+                    document.as_object_mut().unwrap().remove(field);
+                }
+            }
+            validate_structure(&document, definition, "envelope").is_ok()
+        };
+        for valid in [
+            "x",
+            "A opaque/session:非UUID",
+            &"x".repeat(255),
+            &"é".repeat(255),
+        ] {
+            assert!(check(Some(json!(valid))), "{field} = {valid}");
+        }
+        for invalid in [
+            json!(""),
+            json!("x".repeat(256)),
+            json!(null),
+            json!(123),
+            json!([]),
+            json!({}),
+        ] {
+            assert!(!check(Some(invalid.clone())), "{field} = {invalid}");
+        }
+        assert!(!check(None), "{field} missing");
+    }
+    assert_eq!(
+        fixture("response.json")["sessionId"],
+        fixture("request.json")["expectedSessionId"]
+    );
+}
