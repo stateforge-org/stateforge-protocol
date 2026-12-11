@@ -16,7 +16,13 @@ mod _native {
     use super::sfp::fingerprint::sha256_fingerprint;
 
     #[pymodule_export]
+    use super::sfp::json_budget::require_bounded_json;
+
+    #[pymodule_export]
     use super::sfp::primitives::{is_uuid4, parse_canonical_uuid4};
+
+    #[pymodule_export]
+    use super::sfp::schema::PySchemaValidator;
 
     #[pymodule_export]
     const PROTOBUF_UINT32_MAX: u32 = u32::MAX;

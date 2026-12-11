@@ -7,7 +7,6 @@ would otherwise be repeated across those procedure validators.
 
 from __future__ import annotations
 
-import json
 from collections.abc import Hashable, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
@@ -19,7 +18,6 @@ from google.protobuf.json_format import Error as ProtoJsonError
 from google.protobuf.json_format import MessageToDict
 from google.protobuf.message import Message
 from google.protobuf.struct_pb2 import ListValue, Struct, Value
-from jsonschema import Draft202012Validator
 
 from stateforge_protocol import _native
 from stateforge_protocol.sfp import primitives
@@ -38,7 +36,7 @@ class PackagedSchema:
     resource: str
     contract_name: str
 
-    def validator(self, definition: str) -> Draft202012Validator:
+    def validator(self, definition: str) -> _native.SchemaValidator:
         """Return the cached validator for one schema definition."""
         return _definition_validator(self.package, self.resource, definition)
 
@@ -169,11 +167,10 @@ class ValidationContext(Generic[_ValidationError]):
         path: str,
     ) -> None:
         """Validate one value without echoing rejected protocol data."""
-        error = next(schema.validator(definition).iter_errors(value), None)
-        if error is not None:
+        keyword = schema.validator(definition).first_violation(value)
+        if keyword is not None:
             raise self.error_type(
-                f"{path}: violates {schema.contract_name} "
-                f"{error.validator} constraint"
+                f"{path}: violates {schema.contract_name} {keyword} constraint"
             )
 
     def validate_message_schema(
@@ -198,54 +195,12 @@ class ValidationContext(Generic[_ValidationError]):
         maximum_bytes: int,
     ) -> None:
         """Reject excessive or non-JSON content before schema processing."""
-        pending = [(value, 0)]
-        nodes = 0
-        size = 0
-        while pending:
-            item, depth = pending.pop()
-            nodes += 1
-            self.require(
-                nodes <= maximum_nodes,
-                f"{path}: JSON resource limit exceeded",
+        try:
+            _native.require_bounded_json(
+                value, maximum_depth, maximum_nodes, maximum_bytes
             )
-            if isinstance(item, (dict, list)):
-                depth += 1
-                self.require(
-                    depth <= maximum_depth,
-                    f"{path}: JSON nesting limit exceeded",
-                )
-                self.require(
-                    len(item) <= maximum_nodes,
-                    f"{path}: JSON resource limit exceeded",
-                )
-                size += len(item) + 2
-                if isinstance(item, dict):
-                    for key, child in item.items():
-                        self.require(
-                            isinstance(key, str),
-                            f"{path}: JSON keys must be strings",
-                        )
-                        pending.append((key, depth))
-                        pending.append((child, depth))
-                else:
-                    pending.extend((child, depth) for child in item)
-            elif isinstance(item, str):
-                self.require(
-                    len(item) <= maximum_bytes,
-                    f"{path}: JSON resource limit exceeded",
-                )
-                try:
-                    size += len(item.encode("utf-8")) + 2
-                except UnicodeError:
-                    raise self.error_type(f"{path}: invalid Unicode") from None
-            elif item is None or isinstance(item, (bool, int, float)):
-                size += 1
-            else:
-                raise self.error_type(f"{path}: non-JSON value")
-            self.require(
-                size <= maximum_bytes,
-                f"{path}: JSON resource limit exceeded",
-            )
+        except _native.ProtocolValidationError as error:
+            raise self.error_type(f"{path}: {error}") from None
 
     def require_bounded_protojson_container(
         self,
@@ -304,11 +259,7 @@ def _definition_validator(
     package: str,
     resource: str,
     definition: str,
-) -> Draft202012Validator:
-    """Load one JSON Schema definition from the installed package."""
-    document = json.loads(
-        files(package).joinpath(resource).read_text(encoding="utf-8")
-    )
-    return Draft202012Validator(
-        {"$ref": f"#/$defs/{definition}", "$defs": document["$defs"]}
-    )
+) -> _native.SchemaValidator:
+    """Compile one packaged JSON Schema definition in Rust."""
+    document = files(package).joinpath(resource).read_text(encoding="utf-8")
+    return _native.SchemaValidator(document, definition)

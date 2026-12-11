@@ -17,5 +17,6 @@ crate-type = ["cdylib"]
 
 [dependencies]
 pyo3 = { version = "0.30.1", features = ["uuid"] }
+serde_json.workspace = true
 stateforge-protocol-core = { path = "../protocol-core" }
 uuid.workspace = true

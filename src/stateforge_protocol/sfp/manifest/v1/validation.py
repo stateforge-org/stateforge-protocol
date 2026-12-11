@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import TYPE_CHECKING, Any, Final, cast
+from typing import Any, Final, cast
 from uuid import UUID
 
 from stateforge_protocol import _native
@@ -15,9 +15,6 @@ from stateforge_protocol.sfp.manifest.v1 import (
     contract,
     manifest_pb2,
 )
-
-if TYPE_CHECKING:
-    from jsonschema import Draft202012Validator
 
 __all__ = [
     "DEFAULT_VALIDATION_LIMITS",
@@ -163,7 +160,7 @@ def canonical_presentation_bytes(value: dict[str, Any]) -> bytes:
     )
 
 
-def contract_validator(definition: str) -> Draft202012Validator:
+def contract_validator(definition: str) -> _native.SchemaValidator:
     """Load a validation projection from the installed Protocol package."""
     return _SCHEMA.validator(definition)
 

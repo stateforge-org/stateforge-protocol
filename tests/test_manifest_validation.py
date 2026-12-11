@@ -1001,7 +1001,7 @@ def test_media_allowlist_is_enforced() -> None:
 def test_public_contract_validator_uses_the_packaged_schema() -> None:
     validator = contract_validator("schemaDocument")
 
-    validator.validate(_schema())
+    assert validator.is_valid(_schema())
     assert not validator.is_valid({"type": "unknown"})
 
 

@@ -4,12 +4,14 @@ import ast
 import importlib
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 from google.protobuf.struct_pb2 import ListValue, Struct
 
 from stateforge_protocol import _native
 from stateforge_protocol.sfp import _validation
+from stateforge_protocol.sfp.manifest.v1.validation import contract_validator
 
 _SOURCE_ROOT = (
     Path(__file__).parents[1] / "src" / "stateforge_protocol" / "sfp"
@@ -264,6 +266,43 @@ def test_byte_limit_stops_before_traversing_the_rest_of_the_array() -> None:
             maximum_bytes=8,
             limit_message="canonical limit",
             invalid_message="invalid canonical value",
+        )
+
+
+@pytest.mark.parametrize(
+    "case",
+    json.loads(
+        (
+            Path(__file__).parent
+            / "fixtures"
+            / "conformance"
+            / "schema-validation.json"
+        ).read_text(encoding="utf-8")
+    ),
+    ids=lambda case: case["name"],
+)
+def test_packaged_manifest_schema_matches_shared_vectors(
+    case: dict[str, Any],
+) -> None:
+    validator = contract_validator(case["definition"])
+    expected = case["violation"]
+    assert validator.is_valid(case["value"]) is (expected is None)
+    assert validator.first_violation(case["value"]) == expected
+
+
+def test_json_budget_counts_keys_and_utf8_bytes_at_the_exact_limit() -> None:
+    context = _validation.ValidationContext(ExampleValidationError)
+    value = {"é": 1}
+    context.require_bounded_json(
+        value, "document", maximum_depth=1, maximum_nodes=3, maximum_bytes=8
+    )
+    with pytest.raises(ExampleValidationError, match="resource limit"):
+        context.require_bounded_json(
+            value,
+            "document",
+            maximum_depth=1,
+            maximum_nodes=3,
+            maximum_bytes=7,
         )
 
 
