@@ -23,7 +23,6 @@ change step by step.
 
 > **Operation admission sequence**
 >
->
 > ```mermaid
 > sequenceDiagram
 >     participant Agent as StateForge Agent
@@ -151,53 +150,53 @@ fingerprint.
 `StartOperationRequest` deliberately separates the immutable semantic
 invocation from fields needed to validate the current call.
 
-=== "Field reference"
+**Field reference**
 
-    | Field | Meaning |
-    | --- | --- |
-    | `session_binding` | Current Provider installation, endpoint generation, and negotiated session expected for this call. These fields fence the transport call and are excluded from the invocation fingerprint. |
-    | `invocation` | Complete immutable operation attempt. Reusing its `operation_id` with different semantic content is an idempotency conflict. |
-    | `admission_mode` | Whether an absent record may be created or may only be resolved. This recovery control is excluded from the fingerprint. |
+| Field | Meaning |
+| --- | --- |
+| `session_binding` | Current Provider installation, endpoint generation, and negotiated session expected for this call. These fields fence the transport call and are excluded from the invocation fingerprint. |
+| `invocation` | Complete immutable operation attempt. Reusing its `operation_id` with different semantic content is an idempotency conflict. |
+| `admission_mode` | Whether an absent record may be created or may only be resolved. This recovery control is excluded from the fingerprint. |
 
-=== "Example request"
+**Example request**
 
-    ``` { .json .annotate title="StartOperationRequest" }
-    {
-      "sessionBinding": {
-        "expectedProviderInstanceId": "11111111-1111-4111-8111-111111111111 (1)",
-        "expectedEndpointGeneration": "42",
-        "expectedSessionId": "session-admission-42"
+```json
+{
+  "sessionBinding": {
+    "expectedProviderInstanceId": "11111111-1111-4111-8111-111111111111",
+    "expectedEndpointGeneration": "42",
+    "expectedSessionId": "session-admission-42"
+  },
+  "invocation": {
+    "operationId": "22222222-2222-4222-8222-222222222222",
+    "operationIdentifier": "example.database/maintenance.compact@1",
+    "payload": {
+      "resource": {
+        "cluster": "primary",
+        "region": "eu-west-1"
       },
-      "invocation": {
-        "operationId": "22222222-2222-4222-8222-222222222222 (2)",
-        "operationIdentifier": "example.database/maintenance.compact@1 (3)",
-        "payload": {
-          "resource": {
-            "cluster": "primary",
-            "region": "eu-west-1"
-          },
-          "maxDurationSeconds": 300,
-          "mode": "online"
-        },
-        "executionDeadline": "2026-09-20T12:00:00Z",
-        "contract": {
-          "manifestRevision": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa (4)"
-        },
-        "executionContext": {
-          "authority": "policy-run-123",
-          "requestedBy": "control-plane"
-        }
-      },
-      "admissionMode": "ADMISSION_MODE_ADMIT_OR_RESOLVE (5)"
+      "maxDurationSeconds": 300,
+      "mode": "online"
+    },
+    "executionDeadline": "2026-09-20T12:00:00Z",
+    "contract": {
+      "manifestRevision": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "executionContext": {
+      "authority": "policy-run-123",
+      "requestedBy": "control-plane"
     }
-    ```
+  },
+  "admissionMode": "ADMISSION_MODE_ADMIT_OR_RESOLVE"
+}
+```
 
-    1.  Fences this call to one active Provider session.
-    2.  Remains unchanged across every retry of this logical operation.
-    3.  Selects the accepted manifest declaration and its input schema.
-    4.  Pins the exact declaration snapshot used to validate the invocation.
-    5.  Allows creation or resolution; recovery can instead use
-        `ADMISSION_MODE_RESOLVE_ONLY`.
+- `expectedProviderInstanceId`: Fences this call to one active Provider session.
+- `operationId`: Remains unchanged across every retry of this logical operation.
+- `operationIdentifier`: Selects the accepted manifest declaration and its input schema.
+- `manifestRevision`: Pins the exact declaration snapshot used to validate the invocation.
+- `admissionMode`: Allows creation or resolution; recovery can instead use
+  `ADMISSION_MODE_RESOLVE_ONLY`.
 
 ### Session binding
 
@@ -348,59 +347,59 @@ Capability Assessment result.
 Successful responses have exactly two dispositions. Zero/`UNSPECIFIED` is
 invalid.
 
-=== "Disposition reference"
+**Disposition reference**
 
-    | Disposition | Meaning |
-    | --- | --- |
-    | `ACCEPTED_NEW` | One admission record was created atomically and the operation was dispatched once. |
-    | `RESOLVED_EXISTING` | A retained record with the same operation ID and fingerprint was returned. No second dispatch occurred. |
+| Disposition | Meaning |
+| --- | --- |
+| `ACCEPTED_NEW` | One admission record was created atomically and the operation was dispatched once. |
+| `RESOLVED_EXISTING` | A retained record with the same operation ID and fingerprint was returned. No second dispatch occurred. |
 
-=== "Accepted response"
+**Accepted response**
 
-    ``` { .json .annotate title="StartOperationResponse · accepted" }
-    {
-      "providerInstanceId": "11111111-1111-4111-8111-111111111111",
-      "endpointGeneration": "42",
-      "sessionId": "session-admission-42",
-      "manifestRevision": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      "disposition": "ADMISSION_DISPOSITION_ACCEPTED_NEW (1)",
-      "record": {
-        "operationId": "22222222-2222-4222-8222-222222222222",
-        "requestFingerprint": "sha256:6f555da004a09c3aba919883a19ede8de6cd424d59e1696954fb10aec2f416df (2)",
-        "admittedAt": "2026-09-19T12:00:00Z",
-        "recordExpiresAt": "2026-09-20T12:00:00Z",
-        "admittedEndpointGeneration": "42"
-      }
-    }
-    ```
+```json
+{
+  "providerInstanceId": "11111111-1111-4111-8111-111111111111",
+  "endpointGeneration": "42",
+  "sessionId": "session-admission-42",
+  "manifestRevision": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "disposition": "ADMISSION_DISPOSITION_ACCEPTED_NEW",
+  "record": {
+    "operationId": "22222222-2222-4222-8222-222222222222",
+    "requestFingerprint": "sha256:6f555da004a09c3aba919883a19ede8de6cd424d59e1696954fb10aec2f416df",
+    "admittedAt": "2026-09-19T12:00:00Z",
+    "recordExpiresAt": "2026-09-20T12:00:00Z",
+    "admittedEndpointGeneration": "42"
+  }
+}
+```
 
-    1.  Confirms that this call created the admission record.
-    2.  Identifies the exact immutable invocation retained under the operation
-        ID.
+- `disposition`: Confirms that this call created the admission record.
+- `requestFingerprint`: Identifies the exact immutable invocation retained under the operation
+  ID.
 
-=== "Resolved response"
+**Resolved response**
 
-    ``` { .json .annotate title="StartOperationResponse · resolved" }
-    {
-      "providerInstanceId": "11111111-1111-4111-8111-111111111111",
-      "endpointGeneration": "42",
-      "sessionId": "session-reconnected-42 (1)",
-      "manifestRevision": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      "disposition": "ADMISSION_DISPOSITION_RESOLVED_EXISTING (2)",
-      "record": {
-        "operationId": "22222222-2222-4222-8222-222222222222",
-        "requestFingerprint": "sha256:6f555da004a09c3aba919883a19ede8de6cd424d59e1696954fb10aec2f416df",
-        "admittedAt": "2026-09-19T12:00:00Z",
-        "recordExpiresAt": "2026-09-20T12:00:00Z",
-        "admittedEndpointGeneration": "42 (3)"
-      }
-    }
-    ```
+```json
+{
+  "providerInstanceId": "11111111-1111-4111-8111-111111111111",
+  "endpointGeneration": "42",
+  "sessionId": "session-reconnected-42",
+  "manifestRevision": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "disposition": "ADMISSION_DISPOSITION_RESOLVED_EXISTING",
+  "record": {
+    "operationId": "22222222-2222-4222-8222-222222222222",
+    "requestFingerprint": "sha256:6f555da004a09c3aba919883a19ede8de6cd424d59e1696954fb10aec2f416df",
+    "admittedAt": "2026-09-19T12:00:00Z",
+    "recordExpiresAt": "2026-09-20T12:00:00Z",
+    "admittedEndpointGeneration": "42"
+  }
+}
+```
 
-    1.  The retry may use a new session binding without changing the
-        invocation fingerprint.
-    2.  Confirms that no new record or dispatch was created.
-    3.  Preserves the generation that originally admitted the operation.
+- `sessionId`: The retry may use a new session binding without changing the
+  invocation fingerprint.
+- `disposition`: Confirms that no new record or dispatch was created.
+- `admittedEndpointGeneration`: Preserves the generation that originally admitted the operation.
 
 Every response echoes the current Provider installation, generation, session,
 and pinned manifest revision. The Agent validates these fields against its
@@ -441,21 +440,20 @@ delay, and sanitized explanation.
 
 > **Example structured rejection**
 >
->
-> ``` { .json .annotate title="OperationAdmissionErrorDetail" }
+> ```json
 > {
->   "operationId": "22222222-2222-4222-8222-222222222222 (1)",
->   "reason": "ADMISSION_ERROR_REASON_IDEMPOTENCY_CONFLICT (2)",
+>   "operationId": "22222222-2222-4222-8222-222222222222",
+>   "reason": "ADMISSION_ERROR_REASON_IDEMPOTENCY_CONFLICT",
 >   "retryable": false,
->   "explanation": "The operation ID is already bound to different immutable content. (3)"
+>   "explanation": "The operation ID is already bound to different immutable content."
 > }
 > ```
 >
-> 1.  Correlates the rejection when the submitted operation ID was valid.
-> 2.  Supplies the stable machine-readable reason paired with
->     `ALREADY_EXISTS`.
-> 3.  Adds bounded, sanitized context; software must branch on `reason`, not
->     this explanation.
+> - `operationId`: Correlates the rejection when the submitted operation ID was valid.
+> - `reason`: Supplies the stable machine-readable reason paired with
+>   `ALREADY_EXISTS`.
+> - `explanation`: Adds bounded, sanitized context; software must branch on `reason`, not
+>   this explanation.
 
 `retry_after` may appear only when `retryable` is true. Retryable means the
 same immutable request may be attempted according to the table; it does not

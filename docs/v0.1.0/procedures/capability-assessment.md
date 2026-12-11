@@ -20,7 +20,6 @@ point-in-time evidence snapshot.
 
 > **Capability assessment sequence**
 >
->
 > ```mermaid
 > sequenceDiagram
 >     participant Agent as StateForge Agent
@@ -217,67 +216,67 @@ payload.
 
 ### Response envelope
 
-=== "Field reference"
+**Field reference**
 
-    | Field | Meaning |
-    | --- | --- |
-    | `assessment_request_id` | Echo of the request identity. |
-    | `provider_instance_id`, `endpoint_generation`, `session_id` | Echoed session fences that must match the request. |
-    | `manifest_revision` | Exact declaration revision used for the assessment. |
-    | `assessment_id` | New Provider-minted UUIDv4 for this produced snapshot; never derived from the request identity. |
-    | `assessment_timestamp` | Provider-clock capture time. It is evidence metadata, not trusted cross-Provider ordering. |
-    | `findings` | Exactly one finding per requested operation, in request order. Consumers still correlate by identifier. |
+| Field | Meaning |
+| --- | --- |
+| `assessment_request_id` | Echo of the request identity. |
+| `provider_instance_id`, `endpoint_generation`, `session_id` | Echoed session fences that must match the request. |
+| `manifest_revision` | Exact declaration revision used for the assessment. |
+| `assessment_id` | New Provider-minted UUIDv4 for this produced snapshot; never derived from the request identity. |
+| `assessment_timestamp` | Provider-clock capture time. It is evidence metadata, not trusted cross-Provider ordering. |
+| `findings` | Exactly one finding per requested operation, in request order. Consumers still correlate by identifier. |
 
-=== "Example ProtoJSON"
+**Example ProtoJSON**
 
-    ``` { .json .annotate title="AssessCapabilitiesResponse" }
+```json
+{
+  "assessmentRequestId": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+  "providerInstanceId": "550e8400-e29b-41d4-a716-446655440000",
+  "endpointGeneration": "4",
+  "sessionId": "session-3d19b6d2-4b7b-4f4a-9c9a-2f3f4f0c9a1b",
+  "manifestRevision": "sha256:4ad60e2cc41a8e180190739cf07acdd511d8236aedf585820897fdbd61d404c9",
+  "assessmentId": "6ba7b810-9dad-41d1-80b4-00c04fd430c8",
+  "assessmentTimestamp": "2026-09-16T07:30:00Z",
+  "findings": [
     {
-      "assessmentRequestId": "3fa85f64-5717-4562-b3fc-2c963f66afa6 (1)",
-      "providerInstanceId": "550e8400-e29b-41d4-a716-446655440000",
-      "endpointGeneration": "4",
-      "sessionId": "session-3d19b6d2-4b7b-4f4a-9c9a-2f3f4f0c9a1b (2)",
-      "manifestRevision": "sha256:4ad60e2cc41a8e180190739cf07acdd511d8236aedf585820897fdbd61d404c9",
-      "assessmentId": "6ba7b810-9dad-41d1-80b4-00c04fd430c8 (3)",
-      "assessmentTimestamp": "2026-09-16T07:30:00Z",
-      "findings": [
+      "operationIdentifier": "stateforge.git/reference.resolve@1",
+      "supportState": "SUPPORT_STATE_SUPPORTED",
+      "requirementFindings": [],
+      "reasons": [],
+      "constraints": []
+    },
+    {
+      "operationIdentifier": "stateforge.git/branch.list@1",
+      "supportState": "SUPPORT_STATE_SUPPORTED_WITH_REQUIREMENTS",
+      "requirementFindings": [
         {
-          "operationIdentifier": "stateforge.git/reference.resolve@1",
-          "supportState": "SUPPORT_STATE_SUPPORTED (4)",
-          "requirementFindings": [],
-          "reasons": [],
-          "constraints": []
-        },
+          "requirementId": "stateforge.capability_assessment.v1.tooling_version",
+          "state": "REQUIREMENT_STATE_UNKNOWN",
+          "description": "Vendor tooling version could not be determined.",
+          "versionConstraint": ">=2.30"
+        }
+      ],
+      "reasons": [],
+      "constraints": [
         {
-          "operationIdentifier": "stateforge.git/branch.list@1",
-          "supportState": "SUPPORT_STATE_SUPPORTED_WITH_REQUIREMENTS (5)",
-          "requirementFindings": [
-            {
-              "requirementId": "stateforge.capability_assessment.v1.tooling_version",
-              "state": "REQUIREMENT_STATE_UNKNOWN",
-              "description": "Vendor tooling version could not be determined.",
-              "versionConstraint": ">=2.30"
-            }
-          ],
-          "reasons": [],
-          "constraints": [
-            {
-              "constraintId": "stateforge.capability_assessment.v1.read_only_window",
-              "value": "",
-              "explanation": "Only usable during the nightly maintenance window."
-            }
-          ]
+          "constraintId": "stateforge.capability_assessment.v1.read_only_window",
+          "value": "",
+          "explanation": "Only usable during the nightly maintenance window."
         }
       ]
     }
-    ```
+  ]
+}
+```
 
-    1.  Echoes the request identity so the Agent can correlate the exchange.
-    2.  Completes the echoed session fence together with the Provider instance
-        and endpoint generation.
-    3.  Identifies this new point-in-time evidence snapshot.
-    4.  Reports that current evidence satisfies every declared requirement.
-    5.  Keeps unmet or unknown requirements and active constraints attached to
-        the affected operation.
+- `assessmentRequestId`: Echoes the request identity so the Agent can correlate the exchange.
+- `sessionId`: Completes the echoed session fence together with the Provider instance
+  and endpoint generation.
+- `assessmentId`: Identifies this new point-in-time evidence snapshot.
+- `supportState`: Reports that current evidence satisfies every declared requirement.
+- `supportState`: Keeps unmet or unknown requirements and active constraints attached to
+  the affected operation.
 
 ### Finding states
 
@@ -395,7 +394,6 @@ matches:
 | Runtime context | Same deterministic `execution_context` hash. |
 
 > **Reuse rule**
->
 >
 > A change to any row invalidates the cached evidence. The Agent must run a new
 > assessment.

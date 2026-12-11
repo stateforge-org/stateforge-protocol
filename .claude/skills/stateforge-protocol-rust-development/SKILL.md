@@ -65,6 +65,7 @@ The baseline commands are:
 cargo fmt --all -- --check
 cargo clippy --all-targets --locked -- -D warnings
 cargo test --all-targets --locked
+cargo test --doc --locked
 cargo +1.85.0 test --all-targets --locked
 cargo doc --no-deps --locked
 ```

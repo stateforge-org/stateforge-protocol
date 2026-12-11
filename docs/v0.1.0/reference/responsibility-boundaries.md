@@ -29,7 +29,6 @@ flowchart TD
 
 > **Import the rule; do not mirror it**
 >
->
 > A copied service name, limit, regular expression, or semantic check is a
 > second contract even when its value currently matches. Agent and Provider
 > implementations import the Protocol-owned definition and add only their

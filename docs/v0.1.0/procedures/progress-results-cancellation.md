@@ -20,7 +20,6 @@ gaps, failure, cancellation races, transport loss, and bounded backpressure.
 
 > **Operation lifecycle sequence**
 >
->
 > ```mermaid
 > sequenceDiagram
 >     participant Agent as StateForge Agent
@@ -155,48 +154,48 @@ Both requests carry the current session binding, the existing operation ID,
 and the exact request fingerprint returned by Operation Admission. Watch also
 carries the last validated sequence.
 
-=== "Field reference"
+**Field reference**
 
-    | Field | Meaning |
-    | --- | --- |
-    | `session_binding` | Current Provider installation, endpoint generation, and negotiated session. It may change after reconnection. |
-    | `operation_id` | Immutable Agent-assigned identity of the admitted operation. |
-    | `expected_request_fingerprint` | Exact fingerprint of the admitted invocation. It prevents an operation ID from being paired with different content. |
-    | `after_sequence` | Watch cursor. Zero means first attachment; a positive value is the last fully validated snapshot sequence. |
+| Field | Meaning |
+| --- | --- |
+| `session_binding` | Current Provider installation, endpoint generation, and negotiated session. It may change after reconnection. |
+| `operation_id` | Immutable Agent-assigned identity of the admitted operation. |
+| `expected_request_fingerprint` | Exact fingerprint of the admitted invocation. It prevents an operation ID from being paired with different content. |
+| `after_sequence` | Watch cursor. Zero means first attachment; a positive value is the last fully validated snapshot sequence. |
 
-=== "Watch request"
+**Watch request**
 
-    ``` { .json .annotate title="WatchOperationRequest" }
-    {
-      "sessionBinding": {
-        "expectedProviderInstanceId": "11111111-1111-4111-8111-111111111111 (1)",
-        "expectedEndpointGeneration": "42",
-        "expectedSessionId": "session-admission-42"
-      },
-      "operationId": "22222222-2222-4222-8222-222222222222 (2)",
-      "expectedRequestFingerprint": "sha256:6f555da004a09c3aba919883a19ede8de6cd424d59e1696954fb10aec2f416df (3)",
-      "afterSequence": "0 (4)"
-    }
-    ```
+```json
+{
+  "sessionBinding": {
+    "expectedProviderInstanceId": "11111111-1111-4111-8111-111111111111",
+    "expectedEndpointGeneration": "42",
+    "expectedSessionId": "session-admission-42"
+  },
+  "operationId": "22222222-2222-4222-8222-222222222222",
+  "expectedRequestFingerprint": "sha256:6f555da004a09c3aba919883a19ede8de6cd424d59e1696954fb10aec2f416df",
+  "afterSequence": "0"
+}
+```
 
-    1.  Selects one active Provider session.
-    2.  Selects the retained operation record.
-    3.  Proves which immutable invocation the Agent expects.
-    4.  Requests an initial current-state replay.
+- `expectedProviderInstanceId`: Selects one active Provider session.
+- `operationId`: Selects the retained operation record.
+- `expectedRequestFingerprint`: Proves which immutable invocation the Agent expects.
+- `afterSequence`: Requests an initial current-state replay.
 
-=== "Cancel request"
+**Cancel request**
 
-    ``` { .json .annotate title="CancelOperationRequest" }
-    {
-      "sessionBinding": {
-        "expectedProviderInstanceId": "11111111-1111-4111-8111-111111111111",
-        "expectedEndpointGeneration": "42",
-        "expectedSessionId": "session-admission-42"
-      },
-      "operationId": "22222222-2222-4222-8222-222222222222",
-      "expectedRequestFingerprint": "sha256:6f555da004a09c3aba919883a19ede8de6cd424d59e1696954fb10aec2f416df"
-    }
-    ```
+```json
+{
+  "sessionBinding": {
+    "expectedProviderInstanceId": "11111111-1111-4111-8111-111111111111",
+    "expectedEndpointGeneration": "42",
+    "expectedSessionId": "session-admission-42"
+  },
+  "operationId": "22222222-2222-4222-8222-222222222222",
+  "expectedRequestFingerprint": "sha256:6f555da004a09c3aba919883a19ede8de6cd424d59e1696954fb10aec2f416df"
+}
+```
 
 A new session binding never changes the operation identity, fingerprint,
 snapshot sequence, or declaration revision. A changed Provider installation
@@ -263,56 +262,56 @@ reading state and listening for changes.
 intermediate updates are unavailable, but the complete snapshot still defines
 current state and any terminal outcome.
 
-=== "Response fields"
+**Response fields**
 
-    | Field | Meaning |
-    | --- | --- |
-    | `provider_instance_id`, `endpoint_generation`, `session_id` | Current response fences validated against the active call. |
-    | `snapshot.admission_record` | Immutable record returned by Operation Admission. |
-    | `snapshot.operation_identifier` | Exact operation declaration selected by the original invocation. |
-    | `snapshot.manifest_revision` | Original pinned manifest revision, not necessarily the Provider's current revision. |
-    | `snapshot.sequence` | Per-operation committed ordering. It never resets on reconnect. |
-    | `snapshot.updated_at` | Commit time. Sequence, not wall-clock time, determines order. |
-    | `updates_skipped` | Whether this delivery crossed unavailable intermediate sequences after a positive cursor. |
+| Field | Meaning |
+| --- | --- |
+| `provider_instance_id`, `endpoint_generation`, `session_id` | Current response fences validated against the active call. |
+| `snapshot.admission_record` | Immutable record returned by Operation Admission. |
+| `snapshot.operation_identifier` | Exact operation declaration selected by the original invocation. |
+| `snapshot.manifest_revision` | Original pinned manifest revision, not necessarily the Provider's current revision. |
+| `snapshot.sequence` | Per-operation committed ordering. It never resets on reconnect. |
+| `snapshot.updated_at` | Commit time. Sequence, not wall-clock time, determines order. |
+| `updates_skipped` | Whether this delivery crossed unavailable intermediate sequences after a positive cursor. |
 
-=== "Terminal response"
+**Terminal response**
 
-    ``` { .json .annotate title="WatchOperationResponse · terminal" }
-    {
-      "providerInstanceId": "11111111-1111-4111-8111-111111111111",
-      "endpointGeneration": "42",
-      "sessionId": "session-admission-42",
-      "snapshot": {
-        "admissionRecord": {
-          "operationId": "22222222-2222-4222-8222-222222222222",
-          "requestFingerprint": "sha256:6f555da004a09c3aba919883a19ede8de6cd424d59e1696954fb10aec2f416df",
-          "admittedAt": "2026-09-19T12:00:00Z",
-          "recordExpiresAt": "2026-09-20T12:00:00Z",
-          "admittedEndpointGeneration": "42"
-        },
-        "operationIdentifier": "example.database/maintenance.compact@1",
-        "manifestRevision": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa (1)",
-        "sequence": "5",
-        "state": "OPERATION_STATE_SUCCEEDED",
-        "updatedAt": "2026-09-19T12:00:04Z",
-        "success": {
-          "result": {
-            "reclaimedBytes": 4096
-          }
-        },
-        "progress": {
-          "sequence": "4",
-          "updatedAt": "2026-09-19T12:00:03Z",
-          "message": "Finishing maintenance.",
-          "percentage": 100
-        }
-      },
-      "updatesSkipped": true (2)
+```json
+{
+  "providerInstanceId": "11111111-1111-4111-8111-111111111111",
+  "endpointGeneration": "42",
+  "sessionId": "session-admission-42",
+  "snapshot": {
+    "admissionRecord": {
+      "operationId": "22222222-2222-4222-8222-222222222222",
+      "requestFingerprint": "sha256:6f555da004a09c3aba919883a19ede8de6cd424d59e1696954fb10aec2f416df",
+      "admittedAt": "2026-09-19T12:00:00Z",
+      "recordExpiresAt": "2026-09-20T12:00:00Z",
+      "admittedEndpointGeneration": "42"
+    },
+    "operationIdentifier": "example.database/maintenance.compact@1",
+    "manifestRevision": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "sequence": "5",
+    "state": "OPERATION_STATE_SUCCEEDED",
+    "updatedAt": "2026-09-19T12:00:04Z",
+    "success": {
+      "result": {
+        "reclaimedBytes": 4096
+      }
+    },
+    "progress": {
+      "sequence": "4",
+      "updatedAt": "2026-09-19T12:00:03Z",
+      "message": "Finishing maintenance.",
+      "percentage": 100
     }
-    ```
+  },
+  "updatesSkipped": true (2)
+}
+```
 
-    1.  Pins result validation to the original manifest declaration.
-    2.  Reports that this response crossed unavailable intermediate sequences.
+- `manifestRevision`: Pins result validation to the original manifest declaration.
+2.  Reports that this response crossed unavailable intermediate sequences.
 
 Once a valid terminal snapshot is delivered, the Provider closes that Watch
 stream with gRPC `OK`. End-of-stream `OK` without terminal evidence is a
@@ -365,45 +364,45 @@ All four dispositions are successful gRPC responses.
 | Interruption unsupported | `UNSUPPORTED` | Keep current state; no signal. |
 | Active and interruption supported | `REQUESTED` | Commit `CANCELLATION_REQUESTED`, then arrange one cooperative signal. |
 
-=== "Disposition reference"
+**Disposition reference**
 
-    `REQUESTED` means the Provider accepted a cancellation request. It does
-    **not** mean execution stopped. `CANCELLED` is committed only after positive
-    confirmation that execution stopped or was prevented from starting.
+`REQUESTED` means the Provider accepted a cancellation request. It does
+**not** mean execution stopped. `CANCELLED` is committed only after positive
+confirmation that execution stopped or was prevented from starting.
 
-=== "Requested response"
+**Requested response**
 
-    ``` { .json .annotate title="CancelOperationResponse · requested" }
-    {
-      "providerInstanceId": "11111111-1111-4111-8111-111111111111",
-      "endpointGeneration": "42",
-      "sessionId": "session-admission-42",
-      "disposition": "CANCELLATION_DISPOSITION_REQUESTED (1)",
-      "snapshot": {
-        "admissionRecord": {
-          "operationId": "22222222-2222-4222-8222-222222222222",
-          "requestFingerprint": "sha256:6f555da004a09c3aba919883a19ede8de6cd424d59e1696954fb10aec2f416df",
-          "admittedAt": "2026-09-19T12:00:00Z",
-          "recordExpiresAt": "2026-09-20T12:00:00Z",
-          "admittedEndpointGeneration": "42"
-        },
-        "operationIdentifier": "example.database/maintenance.compact@1",
-        "manifestRevision": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        "sequence": "5",
-        "state": "OPERATION_STATE_CANCELLATION_REQUESTED (2)",
-        "updatedAt": "2026-09-19T12:00:04Z",
-        "progress": {
-          "sequence": "4",
-          "updatedAt": "2026-09-19T12:00:03Z",
-          "message": "Finishing maintenance.",
-          "percentage": 100
-        }
-      }
+```json
+{
+  "providerInstanceId": "11111111-1111-4111-8111-111111111111",
+  "endpointGeneration": "42",
+  "sessionId": "session-admission-42",
+  "disposition": "CANCELLATION_DISPOSITION_REQUESTED",
+  "snapshot": {
+    "admissionRecord": {
+      "operationId": "22222222-2222-4222-8222-222222222222",
+      "requestFingerprint": "sha256:6f555da004a09c3aba919883a19ede8de6cd424d59e1696954fb10aec2f416df",
+      "admittedAt": "2026-09-19T12:00:00Z",
+      "recordExpiresAt": "2026-09-20T12:00:00Z",
+      "admittedEndpointGeneration": "42"
+    },
+    "operationIdentifier": "example.database/maintenance.compact@1",
+    "manifestRevision": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "sequence": "5",
+    "state": "OPERATION_STATE_CANCELLATION_REQUESTED",
+    "updatedAt": "2026-09-19T12:00:04Z",
+    "progress": {
+      "sequence": "4",
+      "updatedAt": "2026-09-19T12:00:03Z",
+      "message": "Finishing maintenance.",
+      "percentage": 100
     }
-    ```
+  }
+}
+```
 
-    1.  Confirms the atomic cancellation decision.
-    2.  Shows that cancellation is pending, not terminal.
+- `disposition`: Confirms the atomic cancellation decision.
+- `state`: Shows that cancellation is pending, not terminal.
 
 Cancellation is operation-scoped. It never kills the shared Provider process,
 closes unrelated streams, or cancels unrelated operations. The first terminal
@@ -450,18 +449,17 @@ operation.
 
 > **Example structured lifecycle error**
 >
->
-> ``` { .json .annotate title="OperationLifecycleErrorDetail" }
+> ```json
 > {
->   "operationId": "22222222-2222-4222-8222-222222222222 (1)",
->   "reason": "LIFECYCLE_ERROR_REASON_CURSOR_AHEAD (2)",
->   "explanation": "The requested cursor is newer than the retained snapshot. (3)"
+>   "operationId": "22222222-2222-4222-8222-222222222222",
+>   "reason": "LIFECYCLE_ERROR_REASON_CURSOR_AHEAD",
+>   "explanation": "The requested cursor is newer than the retained snapshot."
 > }
 > ```
 >
-> 1.  Correlates the failed lifecycle request.
-> 2.  Supplies the stable machine-readable reason paired with `OUT_OF_RANGE`.
-> 3.  Adds bounded, sanitized context only.
+> - `operationId`: Correlates the failed lifecycle request.
+> - `reason`: Supplies the stable machine-readable reason paired with `OUT_OF_RANGE`.
+> - `explanation`: Adds bounded, sanitized context only.
 
 Structured details travel in `google.rpc.Status.details` as a
 `google.protobuf.Any`. Business `FAILED` outcomes remain inside operation

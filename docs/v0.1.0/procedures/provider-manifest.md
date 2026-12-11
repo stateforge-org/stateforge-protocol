@@ -19,7 +19,6 @@ revisioned snapshot. The Agent accepts or rejects that snapshot as a whole.
 
 > **Provider Manifest sequence**
 >
->
 > ```mermaid
 > sequenceDiagram
 >     participant Agent as StateForge Agent
@@ -55,65 +54,54 @@ revisioned snapshot. The Agent accepts or rejects that snapshot as a whole.
 
 ## Who implements Manifest Exchange
 
-Provider authors using
-[StateForge Provider Python](https://github.com/stateforge-org/stateforge-provider-python)
-do not construct this protobuf response or calculate its revision manually.
-The framework converts their typed declarations into a validated immutable
-snapshot, binds each response to the requesting session, and registers the
-Manifest service on the shared endpoint.
+Provider authors using a StateForge Provider runtime do not construct this
+protobuf response or calculate its revision manually. The runtime converts
+their declarations into a validated immutable snapshot, binds each response to
+the requesting session, and registers the Manifest service on the shared
+endpoint.
 
 The StateForge Agent builds the request from its active Bootstrap session,
 validates every response fence, and caches only accepted canonical declaration
-bytes. Use `stateforge-protocol` directly when building another runtime, an
-Agent implementation, or conformance tooling.
+bytes. Use the `stateforge-protocol` crate directly when building a runtime,
+an Agent implementation, or conformance tooling.
 
-## Using the Python contract
-
-Install the generated contracts and gRPC runtime:
-
-```console
-python -m pip install stateforge-protocol grpcio
-```
+## Using the Rust contract
 
 ### Contract sources
 
 | Source | Responsibility |
 | --- | --- |
-| [`manifest.proto`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/proto/stateforge_protocol/sfp/manifest/v1/manifest.proto) | Owns messages, field numbers, and the unary `ManifestService.GetManifest` RPC. |
-| [`contract.py`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/manifest/v1/contract.py) | Owns the canonical service identity and the limits for declarations, presentation overlays, assets, schemas, and revisions. |
-| [`validation.py`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/manifest/v1/validation.py) | Owns complete exchange validation, independent manifest and presentation acceptance, embedded-schema inspection, canonical revisions, and cache keys. |
-| [`manifest.schema.json`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/manifest/v1/manifest.schema.json) | Defines the request and response ProtoJSON projections and manifest schema-1 structure. |
+| [`manifest.proto`](../../../proto/stateforge_protocol/sfp/manifest/v1/manifest.proto) | Owns messages, field numbers, and the unary `ManifestService.GetManifest` RPC. |
+| [`contract.rs`](../../../src/sfp/manifest/v1/contract.rs) | Owns the limits for declarations, presentation overlays, assets, schemas, and revisions. |
+| [`validation.rs`](../../../src/sfp/manifest/v1/validation.rs) | Owns complete exchange validation, independent manifest and presentation acceptance, embedded-schema inspection, canonical revisions, and cache keys. |
+| [`manifest.schema.json`](../../../schemas/stateforge_protocol/sfp/manifest/v1/manifest.schema.json) | Defines the request and response ProtoJSON projections and manifest schema-1 structure. |
 
-### Python API surface
+### Rust API surface
 
-| Purpose | Python API |
+All paths are under `stateforge_protocol::sfp::manifest::v1`.
+
+| Purpose | Rust API |
 | --- | --- |
-| Request, response, and declaration messages | `manifest_pb2` |
-| Asynchronous client stub | `manifest_pb2_grpc.ManifestServiceStub` constructed with a `grpc.aio.Channel` |
-| Server interface and registration | `manifest_pb2_grpc.ManifestServiceServicer` and `add_ManifestServiceServicer_to_server` |
-| Service identity and resource limits | `stateforge_protocol.sfp.manifest.v1.contract` |
-| Complete response validation | `validation.validate_manifest_response` |
-| Operational and presentation snapshot validation | `validation.validate_manifest_exchange` |
-| Declaration and embedded-schema validation | `validation.validate_manifest_document` and `validation.validate_schema` |
-| Presentation overlay validation | `validation.validate_presentation_document` |
-| Deterministic revisions | `validation.compute_manifest_revision` and `validation.compute_presentation_revision` |
-| Cache-key validation | `validation.validate_manifest_key` and `validation.validate_presentation_key` |
+| Request, response, and declaration messages | `GetManifestRequest`, `GetManifestResponse`, `ProviderManifest`, ... |
+| gRPC client | `manifest_service_client::ManifestServiceClient` |
+| gRPC server trait and wrapper | `manifest_service_server::{ManifestService, ManifestServiceServer}` |
+| Resource limits | `contract` |
+| Request validation | `validation::validate_manifest_request` |
+| Operational and presentation snapshot validation | `validation::validate_manifest_exchange` |
+| Declaration and embedded-schema validation | `validation::validate_manifest_document` and `validation::validate_schema` |
+| Presentation overlay validation | `validation::validate_presentation_document` |
+| Deterministic revisions | `validation::compute_manifest_revision` and `validation::compute_presentation_revision` |
+| Cache-key validation | `validation::validate_manifest_key` and `validation::validate_presentation_key` |
 
-Import the complete public surface from the versioned package:
+`validate_manifest_exchange` returns the accepted manifest's cache key and
+canonical bytes plus a `PresentationOutcome`: `Absent`, `Unsupported`,
+`Invalid`, or `Accepted` with the presentation key and canonical bytes. A
+rejected presentation never rejects the operational manifest.
 
-```python
-from stateforge_protocol.sfp.manifest.v1 import (
-    contract,
-    manifest_pb2,
-    manifest_pb2_grpc,
-    validation,
-)
-```
-
-Generated protobuf classes enforce wire types, not the complete StateForge
-contract. Receivers must enforce the byte limits from `contract.py` and call
-the public validators explicitly. Provider and Agent runtimes still own live
-session lookup, request/response correlation, retry policy, and cache storage.
+Generated protobuf types enforce wire types, not the complete StateForge
+contract. Receivers must enforce the byte limits from `contract` and call the
+validators explicitly. Provider and Agent runtimes still own live session
+lookup, request/response correlation, retry policy, and cache storage.
 
 ## Wire contract
 
@@ -128,109 +116,109 @@ handshake. The request identifies that exact session and offers the manifest
 schema versions the Agent understands. The response returns one complete,
 revisioned declaration snapshot.
 
-=== "Field reference"
+**Field reference**
 
-    | Message | Field | Meaning |
-    | --- | --- | --- |
-    | Request | `expected_provider_instance_id` | Provider installation copied from the active Bootstrap session. |
-    | Request | `expected_endpoint_generation` | Endpoint generation copied from the active Bootstrap session. |
-    | Request | `expected_session_id` | Exact session identifier issued by Bootstrap. |
-    | Request | `supported_manifest_schema_versions` | One to 32 unique positive schema versions. Offer order carries no preference. |
-    | Response | `provider_instance_id`, `endpoint_generation`, `session_id` | Echoed session fences that must match the request and remain current. |
-    | Response | `manifest_schema_version` | Highest manifest schema version supported by both peers. |
-    | Response | `manifest` | Complete Provider declaration for the selected schema. |
-    | Response | `manifest_revision` | Deterministic SHA-256 revision of the accepted declaration snapshot. |
-    | Response | `presentation` | Optional Provider, operation, and trigger surfaces described by bounded component trees, renderer requirements, and embedded assets. |
-    | Response | `presentation_revision` | Independent SHA-256 revision bound to this manifest; present exactly when `presentation` is present. |
+| Message | Field | Meaning |
+| --- | --- | --- |
+| Request | `expected_provider_instance_id` | Provider installation copied from the active Bootstrap session. |
+| Request | `expected_endpoint_generation` | Endpoint generation copied from the active Bootstrap session. |
+| Request | `expected_session_id` | Exact session identifier issued by Bootstrap. |
+| Request | `supported_manifest_schema_versions` | One to 32 unique positive schema versions. Offer order carries no preference. |
+| Response | `provider_instance_id`, `endpoint_generation`, `session_id` | Echoed session fences that must match the request and remain current. |
+| Response | `manifest_schema_version` | Highest manifest schema version supported by both peers. |
+| Response | `manifest` | Complete Provider declaration for the selected schema. |
+| Response | `manifest_revision` | Deterministic SHA-256 revision of the accepted declaration snapshot. |
+| Response | `presentation` | Optional Provider, operation, and trigger surfaces described by bounded component trees, renderer requirements, and embedded assets. |
+| Response | `presentation_revision` | Independent SHA-256 revision bound to this manifest; present exactly when `presentation` is present. |
 
-=== "Example request"
+**Example request**
 
-    ``` { .json .annotate title="GetManifestRequest" }
-    {
-      "expectedProviderInstanceId": "7f7db7d8-68b4-4f71-9769-065b5c4f941c (1)",
-      "expectedEndpointGeneration": "4",
-      "supportedManifestSchemaVersions": [
-        2,
-        1
-      ],
-      "expectedSessionId": "manifest-session-A (2)"
-    }
-    ```
+```json
+{
+  "expectedProviderInstanceId": "7f7db7d8-68b4-4f71-9769-065b5c4f941c",
+  "expectedEndpointGeneration": "4",
+  "supportedManifestSchemaVersions": [
+    2,
+    1
+  ],
+  "expectedSessionId": "manifest-session-A"
+}
+```
 
-    1.  Begins the endpoint fence copied from the active Bootstrap session;
-        `expectedEndpointGeneration` completes it.
-    2.  Selects one exact negotiated session on that endpoint.
+- `expectedProviderInstanceId`: Begins the endpoint fence copied from the active Bootstrap session;
+  `expectedEndpointGeneration` completes it.
+- `expectedSessionId`: Selects one exact negotiated session on that endpoint.
 
-=== "Example response"
+**Example response**
 
-    ``` { .json .annotate title="GetManifestResponse" }
-    {
-      "providerInstanceId": "7f7db7d8-68b4-4f71-9769-065b5c4f941c (1)",
-      "endpointGeneration": "4",
-      "manifestSchemaVersion": 1,
-      "manifest": {
-        "providerIdentity": "stateforge.git (2)",
-        "implementationVersion": "1.0.0",
-        "displayName": "Git Provider",
-        "operations": {
-          "stateforge.git/reference.resolve@1": {
-            "inputSchema": {
-              "$schema": "https://json-schema.org/draft/2020-12/schema",
-              "type": "object",
-              "properties": {},
-              "additionalProperties": false
-            },
-            "resultSchema": {
-              "$schema": "https://json-schema.org/draft/2020-12/schema",
-              "type": "object",
-              "properties": {},
-              "additionalProperties": false
-            }
-          }
-        },
-        "runtimeRequirements": {
-          "executable.git": {
-            "description": "Git executable available to the Provider",
-            "versionConstraint": ">=2.40"
-          }
-        },
-        "platforms": [
-          {
-            "operatingSystem": "linux",
-            "architecture": "x86_64"
-          }
-        ],
-        "configurationSchema": {
+```json
+{
+  "providerInstanceId": "7f7db7d8-68b4-4f71-9769-065b5c4f941c",
+  "endpointGeneration": "4",
+  "manifestSchemaVersion": 1,
+  "manifest": {
+    "providerIdentity": "stateforge.git",
+    "implementationVersion": "1.0.0",
+    "displayName": "Git Provider",
+    "operations": {
+      "stateforge.git/reference.resolve@1": {
+        "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
-          "properties": {
-            "repository": {
-              "type": "string"
-            },
-            "token": {
-              "type": "string",
-              "writeOnly": true
-            }
-          },
-          "additionalProperties": false,
-          "required": [
-            "repository"
-          ]
+          "properties": {},
+          "additionalProperties": false
         },
-        "triggers": {}
+        "resultSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      }
+    },
+    "runtimeRequirements": {
+      "executable.git": {
+        "description": "Git executable available to the Provider",
+        "versionConstraint": ">=2.40"
+      }
+    },
+    "platforms": [
+      {
+        "operatingSystem": "linux",
+        "architecture": "x86_64"
+      }
+    ],
+    "configurationSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "repository": {
+          "type": "string"
+        },
+        "token": {
+          "type": "string",
+          "writeOnly": true
+        }
       },
-      "manifestRevision": "sha256:aa27f0fddaa13df211bd3e4e4e4230cdda42d9188d4b480d196c2e0de2d20cdb (3)",
-      "sessionId": "manifest-session-A (4)"
-    }
-    ```
+      "additionalProperties": false,
+      "required": [
+        "repository"
+      ]
+    },
+    "triggers": {}
+  },
+  "manifestRevision": "sha256:aa27f0fddaa13df211bd3e4e4e4230cdda42d9188d4b480d196c2e0de2d20cdb",
+  "sessionId": "manifest-session-A"
+}
+```
 
-    1.  Echoes the Provider installation fence; `endpointGeneration` must
-        match the request as well.
-    2.  Begins the complete author declaration, including operations,
-        requirements, supported platforms, configuration, and triggers.
-    3.  Identifies this declaration snapshot independently of the active
-        session.
-    4.  Correlates the snapshot with the exact session that requested it.
+- `providerInstanceId`: Echoes the Provider installation fence; `endpointGeneration` must
+  match the request as well.
+- `providerIdentity`: Begins the complete author declaration, including operations,
+  requirements, supported platforms, configuration, and triggers.
+- `manifestRevision`: Identifies this declaration snapshot independently of the active
+  session.
+- `sessionId`: Correlates the snapshot with the exact session that requested it.
 
 Missing identities, generation zero, or an empty session identifier are
 invalid; they never mean "any Provider or session". Offer order has no meaning,
@@ -290,9 +278,9 @@ pipeline, and limits remain defined on this page.
 
 ## Declaration model
 
-The public Provider framework constructs these declarations from Python
-metadata, typed models, and decorators. Provider
-authors do not construct protobuf messages or calculate revisions themselves.
+A Provider runtime constructs these declarations from the author's typed
+declarations. Provider authors do not construct protobuf messages or calculate
+revisions themselves.
 
 | Declaration | Schema-1 meaning |
 | --- | --- |
@@ -336,7 +324,6 @@ characters.
 
 > **Identifiers are extension points**
 >
->
 > Preserve each valid identifier exactly as declared. Never coerce operation
 > or trigger identifiers into a closed enum: new identifiers can appear
 > without changing the SFP wire contract.
@@ -354,7 +341,6 @@ A nonempty version constraint is interpreted by the requirement that owns it,
 not by `stateforge-protocol`.
 
 > **Unknown does not mean satisfied**
->
 >
 > If the Agent does not recognize a runtime requirement, it has no evidence
 > that the requirement is satisfied. Capability Assessment and Operation
@@ -393,7 +379,6 @@ to the Control Plane. This is not an implemented SFP matching service.
 
 > **Do not infer another contract**
 >
->
 > Construction and validation must not invent result modes
 > from operation names or schema payloads. Names inside embedded
 > schemas remain ordinary schema data; they do not create manifest fields or
@@ -431,7 +416,6 @@ flowchart TB
 
 > **Decoding is not validation**
 >
->
 > A message can deserialize successfully and still violate the StateForge
 > contract. Generated protobuf bindings do not call the public validators
 > automatically.
@@ -448,13 +432,11 @@ not protobuf bytes.
 | `GetManifestResponse` | `$defs.getManifestResponse` |
 
 Use lowerCamelCase field names and emit every scalar, repeated-field, and map
-default that has no presence:
+default that has no presence. The crate's generated serde implementations
+produce exactly this projection:
 
-```python
-projection = MessageToDict(
-    message,
-    always_print_fields_with_no_presence=True,
-)
+```rust
+let projection = serde_json::to_value(&message)?;
 ```
 
 Present message fields remain present, and absent required messages are
@@ -467,10 +449,10 @@ validation or revision calculation.
 | --- | --- |
 | `manifest.proto` | Field names, numbers, wire types, messages, and service shape. |
 | `manifest.schema.json` | Required fields, identifier syntax, uniqueness, counts, and nested structural constraints. |
-| `validation.py` | Embedded-schema and presentation semantics, bounded canonicalization, independent revision calculation, and cache-key validation. |
+| `validation` module | Embedded-schema and presentation semantics, bounded canonicalization, independent revision calculation, and cache-key validation. |
 | Provider and Agent runtimes | Live-session lookup, declaration construction, request correlation, cache storage, and admission decisions. |
 
-The protocol package exposes validation functions; callers invoke them
+The protocol crate exposes validation functions; callers invoke them
 explicitly. It does not run a server, negotiate schemas, construct author
 declarations, or maintain Agent caches.
 
@@ -508,7 +490,6 @@ Implementations enforce these limits before accepting a snapshot:
 
 > **Reject expensive input early**
 >
->
 > Configure transport limits before decoding. Check nesting and canonical
 > preimage size before expensive schema processing. Implementations may apply
 > stricter local resource limits and report them safely.
@@ -535,7 +516,6 @@ prove that a business-specific declaration is truthful.
 
 > **Runtime checks remain mandatory**
 >
->
 > The Provider runtime and Agent must enforce the remaining semantic checks.
 > Rejection diagnostics must never echo submitted values or whole schemas.
 
@@ -544,19 +524,16 @@ prove that a business-specific declaration is truthful.
 For a validated `GetManifestResponse` named `response`, calculate the revision
 through the public validator:
 
-```python
-from google.protobuf.json_format import MessageToDict
-from stateforge_protocol.sfp.manifest.v1 import validation
+```rust
+use stateforge_protocol::sfp::manifest::v1::validation::compute_manifest_revision;
 
-manifest = MessageToDict(
-    response.manifest,
-    always_print_fields_with_no_presence=True,
-)
-revision = validation.compute_manifest_revision(
-    manifest,
-    response.manifest_schema_version,
-    response.provider_instance_id,
-)
+if let Some(manifest) = &response.manifest {
+    let revision = compute_manifest_revision(
+        manifest,
+        response.manifest_schema_version,
+        &response.provider_instance_id,
+    )?;
+}
 ```
 
 `compute_manifest_revision` canonicalizes the object using

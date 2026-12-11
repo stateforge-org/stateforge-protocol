@@ -20,7 +20,6 @@ boundaries.
 
 > **Endpoint discovery sequence**
 >
->
 > ```mermaid
 > sequenceDiagram
 >     participant Provider as Provider Process
@@ -134,35 +133,35 @@ The Provider atomically publishes `<provider_instance_id>.sfp.json` as UTF-8
 JSON. The final descriptor uses mode `0640`, is limited to 4 KiB, and rejects
 duplicate, missing, or unknown fields.
 
-=== "Field reference"
+**Field reference**
 
-    | Field | Contract |
-    | --- | --- |
-    | `schema_version` | Exactly `"1"`. |
-    | `provider_instance_id` | Canonical lowercase UUIDv4 identifying one Provider installation. |
-    | `endpoint_generation` | Integer from 1 through 2^63 - 1, allocated monotonically for that installation. |
-    | `transport.type` | Exactly `"unix"`. |
-    | `transport.socket_path` | Non-empty absolute Unix path. The filename is `<provider_instance_id>.<endpoint_generation>.sock`. |
+| Field | Contract |
+| --- | --- |
+| `schema_version` | Exactly `"1"`. |
+| `provider_instance_id` | Canonical lowercase UUIDv4 identifying one Provider installation. |
+| `endpoint_generation` | Integer from 1 through 2^63 - 1, allocated monotonically for that installation. |
+| `transport.type` | Exactly `"unix"`. |
+| `transport.socket_path` | Non-empty absolute Unix path. The filename is `<provider_instance_id>.<endpoint_generation>.sock`. |
 
-=== "Example descriptor"
+**Example descriptor**
 
-    ``` { .json .annotate title="Endpoint descriptor" }
-    {
-      "schema_version": "1 (1)",
-      "provider_instance_id": "7f7db7d8-68b4-4f71-9769-065b5c4f941c (2)",
-      "endpoint_generation": 4,
-      "transport": {
-        "type": "unix",
-        "socket_path": "/run/stateforge-agent/providers/7f7db7d8-68b4-4f71-9769-065b5c4f941c.4.sock (3)"
-      }
-    }
-    ```
+```json
+{
+  "schema_version": "1",
+  "provider_instance_id": "7f7db7d8-68b4-4f71-9769-065b5c4f941c",
+  "endpoint_generation": 4,
+  "transport": {
+    "type": "unix",
+    "socket_path": "/run/stateforge-agent/providers/7f7db7d8-68b4-4f71-9769-065b5c4f941c.4.sock"
+  }
+}
+```
 
-    1.  Selects the only descriptor schema defined by this release.
-    2.  Identifies the Provider installation and must match the descriptor
-        filename.
-    3.  Names the generation-specific socket and must agree with both the
-        Provider identity and `endpoint_generation`.
+- `schema_version`: Selects the only descriptor schema defined by this release.
+- `provider_instance_id`: Identifies the Provider installation and must match the descriptor
+  filename.
+- `socket_path`: Names the generation-specific socket and must agree with both the
+  Provider identity and `endpoint_generation`.
 
 The Unix socket uses mode `0660`. The descriptor and socket are direct children
 of the same protected discovery directory. A descriptor's stable filename

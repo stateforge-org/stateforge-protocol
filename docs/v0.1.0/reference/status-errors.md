@@ -55,7 +55,6 @@ status not listed here has no additional SFP-specific retry promise.
 
 > **A status is not retry authorization**
 >
->
 > Retry eligibility also depends on the procedure, structured reason,
 > immutable request identity, current session and endpoint, and whether the
 > caller can prove that business work was not already admitted.
@@ -81,45 +80,45 @@ for non-OK gRPC status. Each detail is packed into
 `google.rpc.Status.details` as a `google.protobuf.Any` with its versioned type
 identity.
 
-=== "Operation Admission"
+**Operation Admission**
 
-    Every rejected `StartOperation` uses `OperationAdmissionErrorDetail` when
-    request decoding permits it. The detail may contain a validated operation
-    ID, stable reason, retryability, optional bounded retry delay, and sanitized
-    explanation.
+Every rejected `StartOperation` uses `OperationAdmissionErrorDetail` when
+request decoding permits it. The detail may contain a validated operation
+ID, stable reason, retryability, optional bounded retry delay, and sanitized
+explanation.
 
-    | Structured reason | gRPC status | Meaning |
-    | --- | --- | --- |
-    | `ADMISSION_ERROR_REASON_INVALID_OPERATION_REQUEST` | `INVALID_ARGUMENT` | The immutable request is malformed or schema-invalid. |
-    | `ADMISSION_ERROR_REASON_OPERATION_NOT_DECLARED` | `UNIMPLEMENTED` | The accepted manifest does not declare the operation. |
-    | `ADMISSION_ERROR_REASON_OPERATION_INCOMPATIBLE` | `FAILED_PRECONDITION` | The requested schema context is incompatible. |
-    | `ADMISSION_ERROR_REASON_OPERATION_PRECONDITION_FAILED` | `FAILED_PRECONDITION` | A live session, manifest, health, or requirement fence is stale. |
-    | `ADMISSION_ERROR_REASON_PROVIDER_CAPACITY_EXHAUSTED` | `RESOURCE_EXHAUSTED` | Admission capacity is temporarily exhausted. |
-    | `ADMISSION_ERROR_REASON_PROVIDER_UNAVAILABLE` | `UNAVAILABLE` | The Provider is temporarily unavailable. |
-    | `ADMISSION_ERROR_REASON_IDEMPOTENCY_CONFLICT` | `ALREADY_EXISTS` | The operation ID already names different immutable content. |
-    | `ADMISSION_ERROR_REASON_OPERATION_DEADLINE_EXPIRED` | `DEADLINE_EXCEEDED` | The execution deadline elapsed before a new record was admitted. |
-    | `ADMISSION_ERROR_REASON_OPERATION_RECORD_UNAVAILABLE` | `FAILED_PRECONDITION` | Resolve-only lookup cannot prove a retained record. |
-    | `ADMISSION_ERROR_REASON_OPERATION_RECORD_EXPIRED` | `FAILED_PRECONDITION` | A retained tombstone proves that the record expired. |
+| Structured reason | gRPC status | Meaning |
+| --- | --- | --- |
+| `ADMISSION_ERROR_REASON_INVALID_OPERATION_REQUEST` | `INVALID_ARGUMENT` | The immutable request is malformed or schema-invalid. |
+| `ADMISSION_ERROR_REASON_OPERATION_NOT_DECLARED` | `UNIMPLEMENTED` | The accepted manifest does not declare the operation. |
+| `ADMISSION_ERROR_REASON_OPERATION_INCOMPATIBLE` | `FAILED_PRECONDITION` | The requested schema context is incompatible. |
+| `ADMISSION_ERROR_REASON_OPERATION_PRECONDITION_FAILED` | `FAILED_PRECONDITION` | A live session, manifest, health, or requirement fence is stale. |
+| `ADMISSION_ERROR_REASON_PROVIDER_CAPACITY_EXHAUSTED` | `RESOURCE_EXHAUSTED` | Admission capacity is temporarily exhausted. |
+| `ADMISSION_ERROR_REASON_PROVIDER_UNAVAILABLE` | `UNAVAILABLE` | The Provider is temporarily unavailable. |
+| `ADMISSION_ERROR_REASON_IDEMPOTENCY_CONFLICT` | `ALREADY_EXISTS` | The operation ID already names different immutable content. |
+| `ADMISSION_ERROR_REASON_OPERATION_DEADLINE_EXPIRED` | `DEADLINE_EXCEEDED` | The execution deadline elapsed before a new record was admitted. |
+| `ADMISSION_ERROR_REASON_OPERATION_RECORD_UNAVAILABLE` | `FAILED_PRECONDITION` | Resolve-only lookup cannot prove a retained record. |
+| `ADMISSION_ERROR_REASON_OPERATION_RECORD_EXPIRED` | `FAILED_PRECONDITION` | A retained tombstone proves that the record expired. |
 
-=== "Operation Lifecycle"
+**Operation Lifecycle**
 
-    A failed `WatchOperation` or `CancelOperation` uses
-    `OperationLifecycleErrorDetail`. It carries the operation ID when valid, a
-    stable reason, and sanitized explanation. Retryability follows the reason
-    and current runtime state rather than a boolean inside this detail.
+A failed `WatchOperation` or `CancelOperation` uses
+`OperationLifecycleErrorDetail`. It carries the operation ID when valid, a
+stable reason, and sanitized explanation. Retryability follows the reason
+and current runtime state rather than a boolean inside this detail.
 
-    | Structured reason | gRPC status | Meaning |
-    | --- | --- | --- |
-    | `LIFECYCLE_ERROR_REASON_INVALID_REQUEST` | `INVALID_ARGUMENT` | The lifecycle request is malformed or out of bounds. |
-    | `LIFECYCLE_ERROR_REASON_SESSION_PRECONDITION_FAILED` | `FAILED_PRECONDITION` | The session or endpoint binding is stale. |
-    | `LIFECYCLE_ERROR_REASON_OPERATION_RECORD_UNAVAILABLE` | `FAILED_PRECONDITION` | No trustworthy retained admission record is available. |
-    | `LIFECYCLE_ERROR_REASON_OPERATION_RECORD_EXPIRED` | `FAILED_PRECONDITION` | A tombstone proves the record expired. |
-    | `LIFECYCLE_ERROR_REASON_OPERATION_STATE_UNAVAILABLE` | `FAILED_PRECONDITION` | The admission exists but its lifecycle state cannot be proved. |
-    | `LIFECYCLE_ERROR_REASON_FINGERPRINT_MISMATCH` | `FAILED_PRECONDITION` | The supplied fingerprint does not match the admitted invocation. |
-    | `LIFECYCLE_ERROR_REASON_CURSOR_AHEAD` | `OUT_OF_RANGE` | The requested cursor is newer than current retained state. |
-    | `LIFECYCLE_ERROR_REASON_OBSERVER_CAPACITY_EXHAUSTED` | `RESOURCE_EXHAUSTED` | No additional observer can currently attach. |
-    | `LIFECYCLE_ERROR_REASON_SLOW_OBSERVER` | `RESOURCE_EXHAUSTED` | A stalled observer exceeded its bounded delivery window. |
-    | `LIFECYCLE_ERROR_REASON_PROVIDER_UNAVAILABLE` | `UNAVAILABLE` | The Provider cannot currently serve lifecycle state. |
+| Structured reason | gRPC status | Meaning |
+| --- | --- | --- |
+| `LIFECYCLE_ERROR_REASON_INVALID_REQUEST` | `INVALID_ARGUMENT` | The lifecycle request is malformed or out of bounds. |
+| `LIFECYCLE_ERROR_REASON_SESSION_PRECONDITION_FAILED` | `FAILED_PRECONDITION` | The session or endpoint binding is stale. |
+| `LIFECYCLE_ERROR_REASON_OPERATION_RECORD_UNAVAILABLE` | `FAILED_PRECONDITION` | No trustworthy retained admission record is available. |
+| `LIFECYCLE_ERROR_REASON_OPERATION_RECORD_EXPIRED` | `FAILED_PRECONDITION` | A tombstone proves the record expired. |
+| `LIFECYCLE_ERROR_REASON_OPERATION_STATE_UNAVAILABLE` | `FAILED_PRECONDITION` | The admission exists but its lifecycle state cannot be proved. |
+| `LIFECYCLE_ERROR_REASON_FINGERPRINT_MISMATCH` | `FAILED_PRECONDITION` | The supplied fingerprint does not match the admitted invocation. |
+| `LIFECYCLE_ERROR_REASON_CURSOR_AHEAD` | `OUT_OF_RANGE` | The requested cursor is newer than current retained state. |
+| `LIFECYCLE_ERROR_REASON_OBSERVER_CAPACITY_EXHAUSTED` | `RESOURCE_EXHAUSTED` | No additional observer can currently attach. |
+| `LIFECYCLE_ERROR_REASON_SLOW_OBSERVER` | `RESOURCE_EXHAUSTED` | A stalled observer exceeded its bounded delivery window. |
+| `LIFECYCLE_ERROR_REASON_PROVIDER_UNAVAILABLE` | `UNAVAILABLE` | The Provider cannot currently serve lifecycle state. |
 
 Validate a detail with the matching versioned Protocol validator before using
 it. Reject an unknown type, an invalid reason/status pairing, an oversized

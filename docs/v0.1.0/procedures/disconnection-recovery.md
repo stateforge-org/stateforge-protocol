@@ -16,7 +16,6 @@ lost replies, cursor recovery, trigger replay, and stale-session fencing.
 
 > **Recovery sequence**
 >
->
 > ```mermaid
 > sequenceDiagram
 >     participant Provider as Provider Runtime
@@ -152,7 +151,6 @@ The four identity fields answer different questions:
 | `INSTALLATION_REPLACED` | Different Provider instance | No | Do not send the old operation as recovery |
 
 > **Not a recovery transition**
->
 >
 > Reusing the previous session, moving generation backward, or changing the
 > runtime without changing generation raises `RecoveryContractError`.

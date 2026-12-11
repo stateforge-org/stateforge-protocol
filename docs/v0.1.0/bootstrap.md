@@ -19,7 +19,6 @@ session.
 
 > **Bootstrap sequence**
 >
->
 > ```mermaid
 > sequenceDiagram
 >     participant Provider as Provider Process
@@ -48,153 +47,82 @@ session.
 
 ## Who implements Bootstrap
 
-Most Provider developers do not implement this RPC directly.
-[StateForge Provider Python](https://github.com/stateforge-org/stateforge-provider-python)
-registers the service, validates the request, negotiates the version, and
-manages session identifiers for them.
+Most Provider developers do not implement this RPC directly. A StateForge
+Provider runtime registers the service, validates the request, negotiates the
+version, and manages session identifiers for them.
 
-Use `stateforge-protocol` directly when building:
+Use the `stateforge-protocol` crate directly when building:
 
 - the StateForge Agent or another conforming SFP client;
-- a Provider runtime in a language or framework without an official runtime;
-- conformance tooling that exercises the wire contract; or
-- the low-level Agent and Provider frameworks themselves.
+- a Provider runtime;
+- conformance tooling that exercises the wire contract.
 
-The package supplies generated messages and gRPC interfaces plus canonical
+The crate supplies generated messages and gRPC interfaces plus canonical
 constants and context-independent validators. It deliberately does not supply
 Agent discovery policy, Provider lifecycle state, retry policy, or session
 persistence.
 
-## Implementing Bootstrap with Python
+## Implementing Bootstrap in Rust
 
-Install the generated contracts and the gRPC runtime:
+Add the crate as a dependency:
 
-```console
-python -m pip install stateforge-protocol grpcio
+```toml
+[dependencies]
+stateforge-protocol = { git = "https://github.com/stateforge-org/stateforge-protocol" }
 ```
 
-### Python API surface
+### Rust API surface
 
-| Purpose | Python API |
+| Purpose | Rust API |
 | --- | --- |
-| Request and response messages | `bootstrap_pb2.HandshakeRequest` and `bootstrap_pb2.HandshakeResponse` |
-| Asynchronous client stub | `bootstrap_pb2_grpc.BootstrapServiceStub` constructed with a `grpc.aio.Channel` |
-| Server interface | `bootstrap_pb2_grpc.BootstrapServiceServicer` |
-| Server registration | `bootstrap_pb2_grpc.add_BootstrapServiceServicer_to_server` |
-| Service identity and procedure limits | `stateforge_protocol.sfp.bootstrap.v1.contract` |
-| Context-independent semantic validation | `stateforge_protocol.sfp.bootstrap.v1.validation` |
-| Aggregate shared-endpoint ceilings | `stateforge_protocol.sfp.shared_endpoint` |
-
-Import the complete Bootstrap surface from its versioned package:
-
-```python
-from stateforge_protocol.sfp import shared_endpoint
-from stateforge_protocol.sfp.bootstrap.v1 import (
-    bootstrap_pb2,
-    bootstrap_pb2_grpc,
-    contract,
-    validation,
-)
-```
+| Request and response messages | `sfp::bootstrap::v1::HandshakeRequest` and `HandshakeResponse` |
+| gRPC client | `sfp::bootstrap::v1::bootstrap_service_client::BootstrapServiceClient` |
+| gRPC server trait and wrapper | `sfp::bootstrap::v1::bootstrap_service_server::{BootstrapService, BootstrapServiceServer}` |
+| Service identity and procedure limits | `sfp::bootstrap::v1::contract` |
+| Context-independent semantic validation | `sfp::bootstrap::v1::validation` |
+| Aggregate shared-endpoint ceilings | `sfp::shared_endpoint` |
 
 ### Contract sources
 
 | Source | Responsibility |
 | --- | --- |
-| [`contract.py`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/bootstrap/v1/contract.py) | Owns the canonical service identity, serialized request and response limits, and session-ID length limit. |
-| [`validation.py`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/bootstrap/v1/validation.py) | Validates complete Handshake requests, responses, and wire versions, then returns canonical typed values for runtime comparisons. |
+| [`bootstrap.proto`](../../proto/stateforge_protocol/sfp/bootstrap/v1/bootstrap.proto) | Owns the messages and the `Handshake` RPC. |
+| [`contract.rs`](../../src/sfp/bootstrap/v1/contract.rs) | Owns the serialized request and response limits and the session-ID length limit. |
+| [`validation.rs`](../../src/sfp/bootstrap/v1/validation.rs) | Validates complete Handshake requests, responses, and wire versions, then returns canonical typed values for runtime comparisons. |
 
-Consumers should import these public modules through
-`stateforge_protocol.sfp.bootstrap.v1`. The repository-wide private validation
-helpers are implementation details; they are not an API for Agent or Provider
-runtimes.
+Generated protobuf types do not enforce the StateForge semantic contract by
+themselves. Call the validators explicitly, and enforce serialized byte limits
+at each RPC boundary.
 
-Generated protobuf classes do not enforce the StateForge semantic contract by
-themselves. Call the public validators explicitly, and enforce serialized byte
-limits at each RPC boundary.
+### Validating an exchange
 
-### Agent-side asynchronous client
+An Agent validates its own request before sending it, validates the response,
+and only then compares the response with the endpoint and versions it
+actually offered:
 
-The client starts from an endpoint descriptor that the Agent has already read
-and validated. It configures the shared channel, builds and validates the
-request, applies a deadline, validates the response, and then compares the
-response with Agent-owned discovery and request state.
+```rust
+use stateforge_protocol::sfp::bootstrap::v1::validation::{
+    validate_handshake_request, validate_handshake_response,
+};
 
-<!-- fmt: off -->
-> **Example Bootstrap client**
->
->
-> ```python
-> --8<-- "examples/bootstrap/client.py"
-> ```
-<!-- fmt: on -->
-
-`UNIMPLEMENTED` means the peers share no SFP wire version. The example maps it
-to a distinct exception so the caller can mark this endpoint generation
-incompatible instead of retrying it indefinitely. Every other gRPC failure is
-re-raised unchanged; callers inspect `AioRpcError.code()` and apply the
-status-specific behavior in [Outcomes and recovery](#outcomes-and-recovery).
-
-### Provider-side asynchronous server
-
-The server combines Protocol validation with facts only the live Provider can
-know: which instance and generation it serves, which versions its runtime
-supports, and whether it is stopping. It uses the same UUIDv4 session-ID
-strategy as StateForge Provider Python. An alternative runtime remains
-responsible for ensuring its own issuer does not reuse an identifier.
-
-<!-- fmt: off -->
-> **Example Bootstrap server**
->
->
-> ```python
-> --8<-- "examples/bootstrap/server.py"
-> ```
-<!-- fmt: on -->
-
-The example installs only Bootstrap to keep the implementation focused. A
-production Provider installs every supported SFP service on the same
-`grpc.aio.Server`; the aggregate ceilings in `shared_endpoint` allow that
-single transport to carry the largest valid request and response while each
-service still enforces its narrower procedure limit.
-
-### Run the examples
-
-The example modules are executable documentation stored in the source tree;
-they are intentionally not installed by the library wheel. Run them from a
-repository checkout:
-
-```console
-git clone https://github.com/stateforge-org/stateforge-protocol.git
-cd stateforge-protocol
-python -m pip install -e .
+let offered = validate_handshake_request(&request)?;
+let accepted = validate_handshake_response(&response)?;
+if accepted.provider_instance_id != offered.expected_provider_instance_id
+    || accepted.endpoint_generation != offered.expected_endpoint_generation
+    || !offered.supported_sfp_versions.contains(&accepted.selected_sfp_version)
+{
+    // The peer is not the endpoint the Agent discovered: reject the session.
+}
 ```
 
-Start the server with a Provider instance UUID and endpoint generation:
+A Provider validates the request the same way, then checks it against facts
+only the live process knows: the instance and generation it serves, the
+versions its runtime supports, and whether it is stopping.
 
-```console
-python -m examples.bootstrap.server \
-  unix:/tmp/stateforge-bootstrap.sock \
-  7f7db7d8-68b4-4f71-9769-065b5c4f941c \
-  1
-```
-
-In another terminal, pass the same values to the client. In a real Agent these
-values come from the validated endpoint descriptor rather than command-line
-arguments.
-
-```console
-python -m examples.bootstrap.client \
-  unix:/tmp/stateforge-bootstrap.sock \
-  7f7db7d8-68b4-4f71-9769-065b5c4f941c \
-  1
-```
-
-The repository test suite imports these exact files and exercises successful
-negotiation and incompatible versions. The canonical Bootstrap contract tests
-separately own invalid-field and exact message-boundary coverage. The
-documentation therefore uses executable package APIs without duplicating the
-conformance suite.
+A production Provider serves every supported SFP service on one transport.
+The ceilings in `sfp::shared_endpoint` let that transport carry the largest
+valid request and response, while each service still enforces its narrower
+procedure limit.
 
 ### Validation order and ownership
 
@@ -209,8 +137,8 @@ conformance suite.
 | 7 | Compare the response with the descriptor, request, and offered versions | Agent runtime | Only the Agent owns the discovery observation and request context used for this call. |
 | 8 | Bind or reject the session and apply reconnect policy | Agent runtime | Session lifecycle and retry state are local coordination policy. |
 
-Protocol validators return canonical typed values such as UUID objects and
-`ProtocolVersion` instances. Runtime implementations should use those values
+Protocol validators return canonical typed values such as `Uuid` and
+`ProtocolVersion`. Runtime implementations should use those values
 for contextual comparisons instead of parsing the same fields again.
 
 ## Procedure
@@ -237,63 +165,63 @@ Provider availability, capability support, or authorization to run operations.
 
 ## Request and response
 
-=== "Field reference"
+**Field reference**
 
-    | Message | Field | Meaning |
-    | --- | --- | --- |
-    | Request | `agent_runtime.runtime_id` | Canonical lowercase UUIDv4 for the current Agent process. It is not a durable Control Plane Agent identity. |
-    | Request | `agent_runtime.software_version` | Nonempty version of the running Agent software. |
-    | Request | `expected_provider_instance_id` | Canonical lowercase UUIDv4 copied from the validated endpoint descriptor. It identifies the Provider installation. |
-    | Request | `expected_endpoint_generation` | Positive generation copied from the descriptor. It fences endpoint replacement. |
-    | Request | `supported_sfp_versions` | Nonempty, duplicate-free list of supported `major.minor` wire versions. Offer order conveys no preference. |
-    | Response | `provider_instance_id` | Confirmation of the requested Provider installation. |
-    | Response | `endpoint_generation` | Confirmation of the requested endpoint generation. |
-    | Response | `selected_sfp_version` | Highest version supported by both peers. It must be one the Agent offered. |
-    | Response | `provider_runtime_id` | Canonical lowercase UUIDv4 for the current Provider process. |
-    | Response | `session_id` | Opaque identifier issued for this successful handshake and copied unchanged into session-bound procedures. |
+| Message | Field | Meaning |
+| --- | --- | --- |
+| Request | `agent_runtime.runtime_id` | Canonical lowercase UUIDv4 for the current Agent process. It is not a durable Control Plane Agent identity. |
+| Request | `agent_runtime.software_version` | Nonempty version of the running Agent software. |
+| Request | `expected_provider_instance_id` | Canonical lowercase UUIDv4 copied from the validated endpoint descriptor. It identifies the Provider installation. |
+| Request | `expected_endpoint_generation` | Positive generation copied from the descriptor. It fences endpoint replacement. |
+| Request | `supported_sfp_versions` | Nonempty, duplicate-free list of supported `major.minor` wire versions. Offer order conveys no preference. |
+| Response | `provider_instance_id` | Confirmation of the requested Provider installation. |
+| Response | `endpoint_generation` | Confirmation of the requested endpoint generation. |
+| Response | `selected_sfp_version` | Highest version supported by both peers. It must be one the Agent offered. |
+| Response | `provider_runtime_id` | Canonical lowercase UUIDv4 for the current Provider process. |
+| Response | `session_id` | Opaque identifier issued for this successful handshake and copied unchanged into session-bound procedures. |
 
-=== "Example request"
+**Example request**
 
-    ``` { .json .annotate title="HandshakeRequest" }
+```json
+{
+  "agentRuntime": {
+    "runtimeId": "d81855f6-79ac-4b49-9f1a-c9f0985e7c58",
+    "softwareVersion": "0.1.0"
+  },
+  "expectedProviderInstanceId": "7f7db7d8-68b4-4f71-9769-065b5c4f941c",
+  "expectedEndpointGeneration": "4",
+  "supportedSfpVersions": [
     {
-      "agentRuntime": {
-        "runtimeId": "d81855f6-79ac-4b49-9f1a-c9f0985e7c58 (1)",
-        "softwareVersion": "0.1.0"
-      },
-      "expectedProviderInstanceId": "7f7db7d8-68b4-4f71-9769-065b5c4f941c (2)",
-      "expectedEndpointGeneration": "4",
-      "supportedSfpVersions": [
-        {
-          "major": 1,
-          "minor": 0
-        }
-      ]
+      "major": 1,
+      "minor": 0
     }
-    ```
+  ]
+}
+```
 
-    1.  Identifies this Agent process, not a durable Control Plane identity.
-    2.  Carries the installation fence observed during endpoint discovery;
-        `expectedEndpointGeneration` completes that fence.
+- `runtimeId`: Identifies this Agent process, not a durable Control Plane identity.
+- `expectedProviderInstanceId`: Carries the installation fence observed during endpoint discovery;
+  `expectedEndpointGeneration` completes that fence.
 
-=== "Example response"
+**Example response**
 
-    ``` { .json .annotate title="HandshakeResponse" }
-    {
-      "providerInstanceId": "7f7db7d8-68b4-4f71-9769-065b5c4f941c (1)",
-      "endpointGeneration": "4",
-      "selectedSfpVersion": {
-        "major": 1,
-        "minor": 0
-      },
-      "providerRuntimeId": "68d818de-3671-471d-a0ba-044cf60e2c8e (2)",
-      "sessionId": "session-A (3)"
-    }
-    ```
+```json
+{
+  "providerInstanceId": "7f7db7d8-68b4-4f71-9769-065b5c4f941c",
+  "endpointGeneration": "4",
+  "selectedSfpVersion": {
+    "major": 1,
+    "minor": 0
+  },
+  "providerRuntimeId": "68d818de-3671-471d-a0ba-044cf60e2c8e",
+  "sessionId": "session-A"
+}
+```
 
-    1.  Echoes the installation fence the Agent requested; the endpoint
-        generation must also match.
-    2.  Identifies the currently running Provider process.
-    3.  Fences every later session-bound procedure on this connection.
+- `providerInstanceId`: Echoes the installation fence the Agent requested; the endpoint
+  generation must also match.
+- `providerRuntimeId`: Identifies the currently running Provider process.
+- `sessionId`: Fences every later session-bound procedure on this connection.
 
 SFP wire versions contain only unsigned-integer `major` and `minor` components.
 The major version is positive and the minor version may be zero. Patch versions
@@ -326,9 +254,8 @@ used for that call.
 ## Contract ownership and limits
 
 The protobuf source defines the service and message shape. The versioned
-`stateforge_protocol.sfp.bootstrap.v1.contract` module owns the canonical
-service identity and byte limits, while the adjacent `validation` module owns
-context-independent request and response validation.
+`sfp::bootstrap::v1::contract` module owns the byte limits, while the adjacent
+`validation` module owns context-independent request and response validation.
 
 | Resource | Limit |
 | --- | ---: |

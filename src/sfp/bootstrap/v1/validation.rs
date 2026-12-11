@@ -1,4 +1,41 @@
 //! Semantic validation for Bootstrap v1 messages.
+//!
+//! An Agent validates its own request and the Provider's response, then
+//! compares them before binding the session:
+//!
+//! ```
+//! use stateforge_protocol::sfp::bootstrap::v1::validation::{
+//!     validate_handshake_request, validate_handshake_response,
+//! };
+//! use stateforge_protocol::sfp::bootstrap::v1::{
+//!     AgentRuntime, HandshakeRequest, HandshakeResponse, ProtocolVersion,
+//! };
+//!
+//! let version = ProtocolVersion { major: 1, minor: 0 };
+//! let request = HandshakeRequest {
+//!     agent_runtime: Some(AgentRuntime {
+//!         runtime_id: "d81855f6-79ac-4b49-9f1a-c9f0985e7c58".into(),
+//!         software_version: "0.1.0".into(),
+//!     }),
+//!     expected_provider_instance_id: "7f7db7d8-68b4-4f71-9769-065b5c4f941c".into(),
+//!     expected_endpoint_generation: 4,
+//!     supported_sfp_versions: vec![version],
+//! };
+//! let response = HandshakeResponse {
+//!     provider_instance_id: "7f7db7d8-68b4-4f71-9769-065b5c4f941c".into(),
+//!     endpoint_generation: 4,
+//!     selected_sfp_version: Some(version),
+//!     provider_runtime_id: "68d818de-3671-471d-a0ba-044cf60e2c8e".into(),
+//!     session_id: "session-A".into(),
+//! };
+//!
+//! let offered = validate_handshake_request(&request)?;
+//! let accepted = validate_handshake_response(&response)?;
+//! assert_eq!(accepted.provider_instance_id, offered.expected_provider_instance_id);
+//! assert_eq!(accepted.endpoint_generation, offered.expected_endpoint_generation);
+//! assert!(offered.supported_sfp_versions.contains(&accepted.selected_sfp_version));
+//! # Ok::<(), stateforge_protocol::sfp::bootstrap::v1::validation::BootstrapValidationError>(())
+//! ```
 
 use std::fmt;
 

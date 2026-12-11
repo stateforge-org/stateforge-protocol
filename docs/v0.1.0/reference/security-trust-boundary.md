@@ -82,7 +82,6 @@ procedure is allowed.
 
 > **Filesystem access is part of the security boundary**
 >
->
 > A process that can replace trusted descriptors or sockets can attempt to
 > impersonate a Provider. SFP message validation does not repair a
 > compromised directory, service account, Agent process, Provider process,
