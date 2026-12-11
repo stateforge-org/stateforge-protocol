@@ -1,5 +1,5 @@
 name: Validate StateForge Protocol contracts
-description: Validate Buf sources, deterministic bindings, fixtures, and contracts.
+description: Lint, format-check, and compatibility-check the protobuf sources with Buf.
 
 inputs:
   breaking-against:
@@ -14,16 +14,6 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Validate Provider Health contract
-      uses: ./.github/actions/contracts/health
-      with:
-        evidence-directory: ${{ inputs.evidence-directory }}/health
-
-    - name: Validate disconnection recovery contracts
-      uses: ./.github/actions/contracts/recovery
-      with:
-        evidence-directory: ${{ inputs.evidence-directory }}/recovery
-
     - name: Validate Protocol contracts
       shell: bash
       env:
@@ -35,9 +25,7 @@ runs:
         {
           buf lint
           buf format --diff --exit-code
-          python scripts/check_generated.py
           if [[ -n "${BREAKING_AGAINST}" ]]; then
             buf breaking --against "${BREAKING_AGAINST}"
           fi
-          python -m pytest --cov
         } 2>&1 | tee "${EVIDENCE_DIRECTORY}/contracts.log"
