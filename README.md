@@ -11,16 +11,14 @@
 <p align="center">
   <a href="https://github.com/stateforge-org/stateforge-protocol/actions/workflows/protocol-ci.yml"><img alt="Protocol CI" src="https://github.com/stateforge-org/stateforge-protocol/actions/workflows/protocol-ci.yml/badge.svg?branch=mvp%2Fimplementation"></a>
   <a href="https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/LICENSE"><img alt="Apache-2.0 license" src="https://img.shields.io/github/license/stateforge-org/stateforge-protocol"></a>
-  <img alt="Python 3.11 through 3.13" src="https://img.shields.io/badge/python-3.11%E2%80%933.13-3776AB?logo=python&logoColor=white">
+  <img alt="Rust 1.85 or newer" src="https://img.shields.io/badge/rust-1.85%2B-B7410E?logo=rust&logoColor=white">
   <img alt="Pre-alpha" src="https://img.shields.io/badge/status-pre--alpha-C46A0A">
 </p>
 
 <p align="center">
   <a href="https://stateforge.net">StateForge</a> ·
-  <a href="https://docs.stateforge.net/sfp/latest/">Documentation</a> ·
-  <a href="https://docs.stateforge.net/sfp/latest/getting-started/">Getting started</a> ·
-  <a href="https://docs.stateforge.net/sfp/latest/procedures/">Procedure map</a> ·
-  <a href="https://docs.stateforge.net/sfp/latest/reference/python-contracts/">Python contracts</a>
+  <a href="docs/v0.1.0/index.md">Documentation</a> ·
+  <a href="docs/v0.1.0/procedures/index.md">Procedure map</a>
 </p>
 
 StateForge Protocol (SFP) defines how a StateForge Agent discovers, qualifies,
@@ -29,8 +27,8 @@ versioned contracts for identity, session fencing, capabilities, operations,
 triggers, and recovery.
 
 > [!IMPORTANT]
-> StateForge Protocol is in pre-alpha development. Wire contracts and public
-> Python APIs may change before the first stable release.
+> StateForge Protocol is in pre-alpha development. Wire contracts and the
+> public Rust API may change before the first stable release.
 
 ## Protocol lifecycle
 
@@ -70,96 +68,55 @@ Endpoint discovery is a filesystem contract. Provider health uses the standard
 `grpc.health.v1` service. Other RPC procedures use versioned StateForge
 protobuf packages on the same channel.
 
-## Python distribution
+## Rust crate
 
-The `stateforge-protocol` distribution gives Agent and Provider implementations
-one authoritative Python contract surface:
+The `stateforge-protocol` crate is the single implementation of the protocol
+contract:
 
-- generated protobuf and gRPC modules;
-- versioned service identities, RPC paths, limits, and shared scalar rules;
-- context-independent semantic validation APIs;
-- packaged JSON Schemas; and
-- the complete shared-endpoint service inventory and transport ceilings.
+- protobuf and gRPC types generated from `proto/` at build time;
+- versioned limits, reason codes, and other contract constants;
+- context-independent semantic validation, canonical JSON, and fingerprints;
+  and
+- Draft 2020-12 validation against the normative schemas in `schemas/`.
 
-Install the current checkout with:
+Add it as a git dependency:
 
-```bash
-python -m pip install .
+```toml
+[dependencies]
+stateforge-protocol = { git = "https://github.com/stateforge-org/stateforge-protocol" }
 ```
 
-Public modules and supported imports are documented in the
-[Python contract reference](https://docs.stateforge.net/sfp/latest/reference/python-contracts/). Generated
-`*_pb2.py`, `*_pb2.pyi`, and `*_pb2_grpc.py` modules are derived artifacts and
-must not be edited manually.
-
-The shared conformance corpus lives in `tests/fixtures/` and is included in
-the source distribution, not the runtime wheel. Installed-package verification
-uses those same fixtures against the installed library.
+The `.proto` sources are authoritative for wire types. Generated Rust code is
+never checked in. The shared conformance fixtures in `tests/fixtures/` drive
+the Rust tests.
 
 ## Documentation
 
-- [Protocol overview](https://docs.stateforge.net/sfp/latest/)
-- [Getting started](https://docs.stateforge.net/sfp/latest/getting-started/)
-- [SFP procedure map](https://docs.stateforge.net/sfp/latest/procedures/)
-- [Generated Python contracts](https://docs.stateforge.net/sfp/latest/reference/python-contracts/)
-- [Versioning and compatibility](https://docs.stateforge.net/sfp/latest/reference/versioning-compatibility/)
-- [SFP status and error handling](https://docs.stateforge.net/sfp/latest/reference/status-errors/)
-- [Security model and local trust boundary](https://docs.stateforge.net/sfp/latest/reference/security-trust-boundary/)
-- [SFP terminology glossary](https://docs.stateforge.net/sfp/latest/reference/glossary/)
-- [Runtime responsibility boundaries](https://docs.stateforge.net/sfp/latest/reference/responsibility-boundaries/)
-- [Conformance coverage](https://docs.stateforge.net/sfp/latest/reference/conformance-coverage/)
+API documentation is generated with `cargo doc --no-deps --open`. Procedure
+and reference prose lives in [`docs/v0.1.0`](docs/v0.1.0/index.md):
 
-Build the documentation locally with:
-
-```bash
-python -m mkdocs serve
-```
+- [SFP procedure map](docs/v0.1.0/procedures/index.md)
+- [Versioning and compatibility](docs/v0.1.0/reference/versioning-compatibility.md)
+- [SFP status and error handling](docs/v0.1.0/reference/status-errors.md)
+- [Security model and local trust boundary](docs/v0.1.0/reference/security-trust-boundary.md)
+- [SFP terminology glossary](docs/v0.1.0/reference/glossary.md)
+- [Runtime responsibility boundaries](docs/v0.1.0/reference/responsibility-boundaries.md)
 
 ## Development
 
-Python 3.11 or newer, Rust 1.85 or newer, and Buf are required. The Python
-package builds its native extension with Maturin and Cargo, so installing the
-checkout also compiles the Rust workspace. Create an isolated environment and
-install the development and documentation dependency groups:
-
-```bash
-git clone https://github.com/stateforge-org/stateforge-protocol.git
-cd stateforge-protocol
-python -m venv .venv
-source .venv/bin/activate
-python -m pip install --upgrade pip
-python -m pip install --group dev --group docs .
-```
-
-When a `.proto` source changes, regenerate its checked-in Python bindings with
-`buf generate`. Keep protobuf sources, generated bindings, validation schemas,
-and conformance vectors in the same change. Rust protobuf and gRPC types are
-generated from those same `.proto` files during the Cargo build; do not edit
-generated outputs by hand.
-
-Run the complete local verification suite with:
+Rust 1.85 or newer and Buf are required. Run the complete local verification
+suite with:
 
 ```bash
 buf lint
 buf format --diff --exit-code
-python scripts/check_generated.py
 buf breaking --against '.git#branch=origin/mvp/implementation'
-python -m ruff format --check .
-python -m ruff check .
-python -m mypy src
-python -m pytest
 cargo fmt --all -- --check
-cargo check --workspace --all-targets --locked
-cargo test --workspace --all-targets --locked
-cargo +1.85.0 test --workspace --all-targets --locked
-cargo clippy --workspace --all-targets --locked -- -D warnings
-cargo doc --workspace --no-deps --locked
-python -m build
-python -m mkdocs build --strict
+cargo clippy --all-targets --locked -- -D warnings
+cargo test --all-targets --locked
+cargo +1.85.0 test --all-targets --locked
+cargo doc --no-deps --locked
 ```
-
-Maintainers can find the reusable workflow interfaces and evidence model in
-[CI/CD and artifact verification](https://docs.stateforge.net/sfp/latest/reference/ci-automation/).
 
 ## License
 

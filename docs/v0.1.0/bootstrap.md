@@ -15,44 +15,36 @@ The Agent begins with an expected endpoint identity from discovery. Bootstrap
 turns that expectation and a provisional channel into one negotiated, fenced
 session.
 
-```stateforge-entity-flow
-source: procedures/bootstrap-overview.yaml
-```
-
 ## Interactive walkthrough
 
-```stateforge-procedure
-source: procedures/bootstrap.yaml
-scenario: success
-```
-
-??? info "Bootstrap sequence"
-
-    ```mermaid
-    sequenceDiagram
-        participant Provider as Provider Process
-        participant Agent as StateForge Agent
-        Note over Provider,Agent: Validated endpoint descriptor<br/>Provisional local gRPC channel ready
-        Agent->>Agent: Build request
-        Note over Provider,Agent: Agent runtime ID and software version<br/>Expected Provider instance and endpoint generation<br/>Explicit supported SFP versions
-        Agent->>Provider: Bootstrap.Handshake(request)
-        Provider->>Provider: Validate request
-        Provider->>Provider: Confirm identity fence
-        Provider->>Provider: Intersect versions
-        alt No mutually supported SFP version
-            Provider-->>Agent: UNIMPLEMENTED
-            Agent->>Agent: Mark generation incompatible
-            Note over Provider,Agent: Retry only after the endpoint generation<br/>or supported versions change
-        else Compatible SFP version
-            Provider->>Provider: Select highest mutual version
-            Provider->>Provider: Issue fresh session ID
-            Provider-->>Agent: HandshakeResponse
-            Note over Provider,Agent: Provider instance and runtime ID<br/>Confirmed endpoint generation<br/>Selected SFP version and fresh session ID
-            Agent->>Agent: Validate response fences
-            Agent->>Agent: Bind negotiated session
-            Note over Provider,Agent: Handshake succeeded<br/>Continue to Provider Manifest Exchange
-        end
-    ```
+> **Bootstrap sequence**
+>
+>
+> ```mermaid
+> sequenceDiagram
+>     participant Provider as Provider Process
+>     participant Agent as StateForge Agent
+>     Note over Provider,Agent: Validated endpoint descriptor<br/>Provisional local gRPC channel ready
+>     Agent->>Agent: Build request
+>     Note over Provider,Agent: Agent runtime ID and software version<br/>Expected Provider instance and endpoint generation<br/>Explicit supported SFP versions
+>     Agent->>Provider: Bootstrap.Handshake(request)
+>     Provider->>Provider: Validate request
+>     Provider->>Provider: Confirm identity fence
+>     Provider->>Provider: Intersect versions
+>     alt No mutually supported SFP version
+>         Provider-->>Agent: UNIMPLEMENTED
+>         Agent->>Agent: Mark generation incompatible
+>         Note over Provider,Agent: Retry only after the endpoint generation<br/>or supported versions change
+>     else Compatible SFP version
+>         Provider->>Provider: Select highest mutual version
+>         Provider->>Provider: Issue fresh session ID
+>         Provider-->>Agent: HandshakeResponse
+>         Note over Provider,Agent: Provider instance and runtime ID<br/>Confirmed endpoint generation<br/>Selected SFP version and fresh session ID
+>         Agent->>Agent: Validate response fences
+>         Agent->>Agent: Bind negotiated session
+>         Note over Provider,Agent: Handshake succeeded<br/>Continue to Provider Manifest Exchange
+>     end
+> ```
 
 ## Who implements Bootstrap
 
@@ -129,11 +121,12 @@ request, applies a deadline, validates the response, and then compares the
 response with Agent-owned discovery and request state.
 
 <!-- fmt: off -->
-??? example "Example Bootstrap client"
-
-    ```python
-    --8<-- "examples/bootstrap/client.py"
-    ```
+> **Example Bootstrap client**
+>
+>
+> ```python
+> --8<-- "examples/bootstrap/client.py"
+> ```
 <!-- fmt: on -->
 
 `UNIMPLEMENTED` means the peers share no SFP wire version. The example maps it
@@ -151,11 +144,12 @@ strategy as StateForge Provider Python. An alternative runtime remains
 responsible for ensuring its own issuer does not reuse an identifier.
 
 <!-- fmt: off -->
-??? example "Example Bootstrap server"
-
-    ```python
-    --8<-- "examples/bootstrap/server.py"
-    ```
+> **Example Bootstrap server**
+>
+>
+> ```python
+> --8<-- "examples/bootstrap/server.py"
+> ```
 <!-- fmt: on -->
 
 The example installs only Bootstrap to keep the implementation focused. A

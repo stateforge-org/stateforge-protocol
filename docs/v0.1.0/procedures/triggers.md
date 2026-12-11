@@ -15,55 +15,47 @@ The example uses a systemd Provider observing `nginx.service`. It shows which
 component owns the relevant state at each step and the exact point where
 durable delivery responsibility moves from the Provider to the Agent.
 
-```stateforge-entity-flow
-source: trigger-publication-overview.yaml
-```
-
 ## Interactive walkthrough
 
-```stateforge-procedure
-source: triggers.yaml
-scenario: success
-```
-
-??? info "Trigger publication sequence"
-
-    ```mermaid
-    sequenceDiagram
-        participant Agent as StateForge Agent
-        participant AgentStore as Agent durable store
-        participant Provider as Provider runtime
-        participant Queue as Provider pending queue
-
-        Agent->>Provider: TriggerStreamOpen<br/>session + manifest + receive window
-        Provider->>Provider: Validate active binding
-        Provider-->>Agent: TriggerStreamReady<br/>confirmed binding + selected window
-
-        loop While the selected window has capacity
-            Queue->>Provider: Pending publication
-            Provider-->>Agent: TriggerPublication
-            Agent->>Agent: Validate envelope and manifest schema
-            alt New publication identity
-                Agent->>AgentStore: Atomically accept publication
-                Agent-->>Provider: ACCEPTED_NEW
-                Provider->>Queue: Remove acknowledged publication
-            else Identical accepted publication
-                Agent-->>Provider: ACCEPTED_DUPLICATE
-                Provider->>Queue: Remove acknowledged replay
-            else Invalid or conflicting publication
-                Agent-->>Provider: REJECTED + reason
-                Provider->>Provider: Apply retry guidance
-            end
-        end
-
-        opt Connection closes before acknowledgement
-            Provider->>Queue: Retain unacknowledged publication
-            Agent->>Provider: Open a new current stream
-            Queue->>Provider: Replay same ID and content
-            Provider-->>Agent: TriggerPublication replay
-            Agent-->>Provider: ACCEPTED_DUPLICATE
-        end
-    ```
+> **Trigger publication sequence**
+>
+>
+> ```mermaid
+> sequenceDiagram
+>     participant Agent as StateForge Agent
+>     participant AgentStore as Agent durable store
+>     participant Provider as Provider runtime
+>     participant Queue as Provider pending queue
+>
+>     Agent->>Provider: TriggerStreamOpen<br/>session + manifest + receive window
+>     Provider->>Provider: Validate active binding
+>     Provider-->>Agent: TriggerStreamReady<br/>confirmed binding + selected window
+>
+>     loop While the selected window has capacity
+>         Queue->>Provider: Pending publication
+>         Provider-->>Agent: TriggerPublication
+>         Agent->>Agent: Validate envelope and manifest schema
+>         alt New publication identity
+>             Agent->>AgentStore: Atomically accept publication
+>             Agent-->>Provider: ACCEPTED_NEW
+>             Provider->>Queue: Remove acknowledged publication
+>         else Identical accepted publication
+>             Agent-->>Provider: ACCEPTED_DUPLICATE
+>             Provider->>Queue: Remove acknowledged replay
+>         else Invalid or conflicting publication
+>             Agent-->>Provider: REJECTED + reason
+>             Provider->>Provider: Apply retry guidance
+>         end
+>     end
+>
+>     opt Connection closes before acknowledgement
+>         Provider->>Queue: Retain unacknowledged publication
+>         Agent->>Provider: Open a new current stream
+>         Queue->>Provider: Replay same ID and content
+>         Provider-->>Agent: TriggerPublication replay
+>         Agent-->>Provider: ACCEPTED_DUPLICATE
+>     end
+> ```
 
 ## Who implements Trigger Publication
 
@@ -356,11 +348,12 @@ publication namespace even if it happens to mint the same UUID.
 | `ACCEPTED_DUPLICATE` | The same Provider installation and publication identity were already accepted with identical canonical content. No second logical trigger is created. |
 | `REJECTED` | The Agent did not accept the publication. The structured rejection states why and whether unchanged content may be useful later. |
 
-!!! important "Acceptance is not business completion"
-
-    An accepted trigger may later cause policy evaluation or operation
-    admission, but those outcomes are not part of this acknowledgement. SFP
-    transfers delivery responsibility only.
+> **Acceptance is not business completion**
+>
+>
+> An accepted trigger may later cause policy evaluation or operation
+> admission, but those outcomes are not part of this acknowledgement. SFP
+> transfers delivery responsibility only.
 
 ### Rejection reasons
 

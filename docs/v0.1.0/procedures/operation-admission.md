@@ -16,55 +16,47 @@ This example follows an Nginx restart from the Agent's immutable request to a
 single systemd Provider dispatch. It deliberately stops at admission: the
 operation lifecycle reports whether the restart later succeeds or fails.
 
-```stateforge-entity-flow
-source: operation-admission-overview.yaml
-```
-
 ## Interactive walkthrough
 
 Choose a scenario to see the components, retained state, and dispatch boundary
 change step by step.
 
-```stateforge-procedure
-source: operation-admission.yaml
-scenario: first-admission
-```
-
-??? info "Operation admission sequence"
-
-    ```mermaid
-    sequenceDiagram
-        participant Agent as StateForge Agent
-        participant Service as Admission Service
-        participant Registry as Admission Registry
-        participant Provider as Provider Implementation
-
-        Agent->>Service: StartOperation(request)
-        Service->>Service: Validate structure and live fences
-        Service->>Service: Validate declaration and payload
-        Service->>Service: Fingerprint immutable invocation
-        Service->>Registry: Look up operation_id
-
-        alt Matching retained fingerprint
-            Registry-->>Service: Existing admission record
-            Service-->>Agent: RESOLVED_EXISTING
-        else Same ID, different fingerprint
-            Registry-->>Service: Fingerprint conflict
-            Service-->>Agent: ALREADY_EXISTS + IDEMPOTENCY_CONFLICT
-        else Record expired
-            Registry-->>Service: Expiry tombstone
-            Service-->>Agent: OPERATION_RECORD_EXPIRED
-        else Record absent and RESOLVE_ONLY
-            Registry-->>Service: No verifiable record
-            Service-->>Agent: OPERATION_RECORD_UNAVAILABLE
-        else Record absent and admission allowed
-            Service->>Service: Check deadline, prerequisites, and capacity
-            Service->>Registry: Atomically create admission record
-            Registry-->>Service: Record created
-            Service->>Provider: Dispatch exactly once
-            Service-->>Agent: ACCEPTED_NEW
-        end
-    ```
+> **Operation admission sequence**
+>
+>
+> ```mermaid
+> sequenceDiagram
+>     participant Agent as StateForge Agent
+>     participant Service as Admission Service
+>     participant Registry as Admission Registry
+>     participant Provider as Provider Implementation
+>
+>     Agent->>Service: StartOperation(request)
+>     Service->>Service: Validate structure and live fences
+>     Service->>Service: Validate declaration and payload
+>     Service->>Service: Fingerprint immutable invocation
+>     Service->>Registry: Look up operation_id
+>
+>     alt Matching retained fingerprint
+>         Registry-->>Service: Existing admission record
+>         Service-->>Agent: RESOLVED_EXISTING
+>     else Same ID, different fingerprint
+>         Registry-->>Service: Fingerprint conflict
+>         Service-->>Agent: ALREADY_EXISTS + IDEMPOTENCY_CONFLICT
+>     else Record expired
+>         Registry-->>Service: Expiry tombstone
+>         Service-->>Agent: OPERATION_RECORD_EXPIRED
+>     else Record absent and RESOLVE_ONLY
+>         Registry-->>Service: No verifiable record
+>         Service-->>Agent: OPERATION_RECORD_UNAVAILABLE
+>     else Record absent and admission allowed
+>         Service->>Service: Check deadline, prerequisites, and capacity
+>         Service->>Registry: Atomically create admission record
+>         Registry-->>Service: Record created
+>         Service->>Provider: Dispatch exactly once
+>         Service-->>Agent: ACCEPTED_NEW
+>     end
+> ```
 
 ## Who implements Operation Admission
 
@@ -447,22 +439,23 @@ delay, and sanitized explanation.
 | Resolve-only request has no verifiably retained record | `FAILED_PRECONDITION` | `OPERATION_RECORD_UNAVAILABLE` | Outcome is unresolved. Do not automatically dispatch or manufacture failure/success. |
 | A retained tombstone proves the record expired | `FAILED_PRECONDITION` | `OPERATION_RECORD_EXPIRED` | Outcome is unresolved. Escalate to a later decision-maker; expiry is not retry authorization. |
 
-??? example "Example structured rejection"
-
-    ``` { .json .annotate title="OperationAdmissionErrorDetail" }
-    {
-      "operationId": "22222222-2222-4222-8222-222222222222 (1)",
-      "reason": "ADMISSION_ERROR_REASON_IDEMPOTENCY_CONFLICT (2)",
-      "retryable": false,
-      "explanation": "The operation ID is already bound to different immutable content. (3)"
-    }
-    ```
-
-    1.  Correlates the rejection when the submitted operation ID was valid.
-    2.  Supplies the stable machine-readable reason paired with
-        `ALREADY_EXISTS`.
-    3.  Adds bounded, sanitized context; software must branch on `reason`, not
-        this explanation.
+> **Example structured rejection**
+>
+>
+> ``` { .json .annotate title="OperationAdmissionErrorDetail" }
+> {
+>   "operationId": "22222222-2222-4222-8222-222222222222 (1)",
+>   "reason": "ADMISSION_ERROR_REASON_IDEMPOTENCY_CONFLICT (2)",
+>   "retryable": false,
+>   "explanation": "The operation ID is already bound to different immutable content. (3)"
+> }
+> ```
+>
+> 1.  Correlates the rejection when the submitted operation ID was valid.
+> 2.  Supplies the stable machine-readable reason paired with
+>     `ALREADY_EXISTS`.
+> 3.  Adds bounded, sanitized context; software must branch on `reason`, not
+>     this explanation.
 
 `retry_after` may appear only when `retryable` is true. Retryable means the
 same immutable request may be attempted according to the table; it does not

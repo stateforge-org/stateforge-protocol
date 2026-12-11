@@ -15,51 +15,43 @@ schemas, and deterministic revision before the manifest becomes usable.
 One request captures the Provider's complete declaration as an immutable,
 revisioned snapshot. The Agent accepts or rejects that snapshot as a whole.
 
-```stateforge-entity-flow
-source: provider-manifest-overview.yaml
-```
-
 ## Interactive walkthrough
 
-```stateforge-procedure
-source: provider-manifest.yaml
-scenario: success
-```
-
-??? info "Provider Manifest sequence"
-
-    ```mermaid
-    sequenceDiagram
-        participant Agent as StateForge Agent
-        participant Provider as Manifest Service
-        participant Declaration as Provider Declaration
-        participant Cache as Manifest Cache
-
-        Note over Agent,Provider: Bootstrap session is active
-        Agent->>Provider: GetManifestRequest<br/>instance + generation + session + schema offer
-        Provider->>Provider: Validate request syntax and byte limit
-        Provider->>Provider: Resolve exact active session
-
-        alt No common manifest schema
-            Provider-->>Agent: UNIMPLEMENTED
-        else Session is stale or mismatched
-            Provider-->>Agent: FAILED_PRECONDITION
-        else Request and session are valid
-            Provider->>Declaration: Capture one immutable snapshot
-            Provider->>Declaration: Validate schemas and compute revision
-            Declaration-->>Provider: Canonical declaration + revision
-            Provider-->>Agent: Complete GetManifestResponse
-            Agent->>Agent: Validate response fences before cache lookup
-            alt Validated cache key exists
-                Agent->>Cache: Reuse exact accepted declaration
-                Cache-->>Agent: Canonical manifest bytes
-            else New or changed revision
-                Agent->>Declaration: Validate full manifest and revision
-                Agent->>Cache: Store accepted canonical bytes
-            end
-            Note over Agent,Provider: Manifest accepted<br/>Continue to Health and Capability Assessment
-        end
-    ```
+> **Provider Manifest sequence**
+>
+>
+> ```mermaid
+> sequenceDiagram
+>     participant Agent as StateForge Agent
+>     participant Provider as Manifest Service
+>     participant Declaration as Provider Declaration
+>     participant Cache as Manifest Cache
+>
+>     Note over Agent,Provider: Bootstrap session is active
+>     Agent->>Provider: GetManifestRequest<br/>instance + generation + session + schema offer
+>     Provider->>Provider: Validate request syntax and byte limit
+>     Provider->>Provider: Resolve exact active session
+>
+>     alt No common manifest schema
+>         Provider-->>Agent: UNIMPLEMENTED
+>     else Session is stale or mismatched
+>         Provider-->>Agent: FAILED_PRECONDITION
+>     else Request and session are valid
+>         Provider->>Declaration: Capture one immutable snapshot
+>         Provider->>Declaration: Validate schemas and compute revision
+>         Declaration-->>Provider: Canonical declaration + revision
+>         Provider-->>Agent: Complete GetManifestResponse
+>         Agent->>Agent: Validate response fences before cache lookup
+>         alt Validated cache key exists
+>             Agent->>Cache: Reuse exact accepted declaration
+>             Cache-->>Agent: Canonical manifest bytes
+>         else New or changed revision
+>             Agent->>Declaration: Validate full manifest and revision
+>             Agent->>Cache: Store accepted canonical bytes
+>         end
+>         Note over Agent,Provider: Manifest accepted<br/>Continue to Health and Capability Assessment
+>     end
+> ```
 
 ## Who implements Manifest Exchange
 
@@ -342,11 +334,12 @@ characters.
 | `stateforge.git/Reference.Resolve@1` | ✕ Invalid | Name segments must be lowercase. |
 | `stateforge.git/reference.resolve@01` | ✕ Invalid | The major version has a leading zero. |
 
-!!! important "Identifiers are extension points"
-
-    Preserve each valid identifier exactly as declared. Never coerce operation
-    or trigger identifiers into a closed enum: new identifiers can appear
-    without changing the SFP wire contract.
+> **Identifiers are extension points**
+>
+>
+> Preserve each valid identifier exactly as declared. Never coerce operation
+> or trigger identifiers into a closed enum: new identifiers can appear
+> without changing the SFP wire contract.
 
 ### Empty values have explicit meanings
 
@@ -360,11 +353,12 @@ characters.
 A nonempty version constraint is interpreted by the requirement that owns it,
 not by `stateforge-protocol`.
 
-!!! warning "Unknown does not mean satisfied"
-
-    If the Agent does not recognize a runtime requirement, it has no evidence
-    that the requirement is satisfied. Capability Assessment and Operation
-    Admission own that later runtime decision.
+> **Unknown does not mean satisfied**
+>
+>
+> If the Agent does not recognize a runtime requirement, it has no evidence
+> that the requirement is satisfied. Capability Assessment and Operation
+> Admission own that later runtime decision.
 
 ### Profiles and Contracts
 
@@ -397,12 +391,13 @@ to the Control Plane. This is not an implemented SFP matching service.
 | `input_schema` | The operation's accepted input shape. |
 | `result_schema` | The operation's terminal result shape. This is its only manifest-level result declaration. |
 
-!!! important "Do not infer another contract"
-
-    Construction and validation must not invent result modes
-    from operation names or schema payloads. Names inside embedded
-    schemas remain ordinary schema data; they do not create manifest fields or
-    claims.
+> **Do not infer another contract**
+>
+>
+> Construction and validation must not invent result modes
+> from operation names or schema payloads. Names inside embedded
+> schemas remain ordinary schema data; they do not create manifest fields or
+> claims.
 
 ## Structural and semantic validation
 
@@ -434,11 +429,12 @@ flowchart TB
 | Semantic validation | Do identities, session fences, declaration rules, and the deterministic revision agree? |
 | Presentation validation | Do optional views refer only to declared capabilities and schema fields, use compatible preferences, carry safe assets, and match their independent revision? |
 
-!!! important "Decoding is not validation"
-
-    A message can deserialize successfully and still violate the StateForge
-    contract. Generated protobuf bindings do not call the public validators
-    automatically.
+> **Decoding is not validation**
+>
+>
+> A message can deserialize successfully and still violate the StateForge
+> contract. Generated protobuf bindings do not call the public validators
+> automatically.
 
 ### Build the ProtoJSON projection
 
@@ -510,11 +506,12 @@ Implementations enforce these limits before accepting a snapshot:
 | Presentation assets | 64 assets; 256 KiB each; 1 MiB total |
 | Presentation dimensions | 8192 × 8192 pixels |
 
-!!! warning "Reject expensive input early"
-
-    Configure transport limits before decoding. Check nesting and canonical
-    preimage size before expensive schema processing. Implementations may apply
-    stricter local resource limits and report them safely.
+> **Reject expensive input early**
+>
+>
+> Configure transport limits before decoding. Check nesting and canonical
+> preimage size before expensive schema processing. Implementations may apply
+> stricter local resource limits and report them safely.
 
 ### Embedded JSON Schema safety
 
@@ -536,10 +533,11 @@ Structural validation catches direct and recursively nested write-only
 violations. It cannot identify arbitrary secrets hidden in descriptions or
 prove that a business-specific declaration is truthful.
 
-!!! danger "Runtime checks remain mandatory"
-
-    The Provider runtime and Agent must enforce the remaining semantic checks.
-    Rejection diagnostics must never echo submitted values or whole schemas.
+> **Runtime checks remain mandatory**
+>
+>
+> The Provider runtime and Agent must enforce the remaining semantic checks.
+> Rejection diagnostics must never echo submitted values or whole schemas.
 
 ## Deterministic revision
 

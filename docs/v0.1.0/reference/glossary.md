@@ -153,4 +153,3 @@ governing each version surface.
 - [SFP status and error handling](status-errors.md)
 - [Security model and local trust boundary](security-trust-boundary.md)
 - [Responsibility boundaries](responsibility-boundaries.md)
-- [Generated Python contracts](python-contracts.md)

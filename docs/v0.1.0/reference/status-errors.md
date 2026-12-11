@@ -5,40 +5,10 @@ the procedure-specific result that belongs to that layer. A non-OK gRPC status
 describes a call or stream; it does not by itself prove what happened to
 business work.
 
-<div class="sf-docs-card-grid sf-docs-card-grid--two">
-  <article class="sf-docs-card">
-    <span class="sf-docs-card__label">RPC OR STREAM</span>
-    <h3>gRPC status</h3>
-    <p>
-      Reports whether one RPC or stream completed successfully. Use the code
-      first to choose correction, reconnection, or bounded retry behavior.
-    </p>
-  </article>
-  <article class="sf-docs-card">
-    <span class="sf-docs-card__label">TYPED DETAIL</span>
-    <h3>Structured reason</h3>
-    <p>
-      Operation Admission and Operation Lifecycle attach a stable reason to
-      non-OK status. Software branches on the enum, never diagnostic text.
-    </p>
-  </article>
-  <article class="sf-docs-card">
-    <span class="sf-docs-card__label">SUCCESSFUL EXCHANGE</span>
-    <h3>Domain outcome</h3>
-    <p>
-      A successful RPC may still report unsupported capability, rejected
-      publication, failed operation, or unsupported cancellation.
-    </p>
-  </article>
-  <article class="sf-docs-card">
-    <span class="sf-docs-card__label">RECEIVING PEER</span>
-    <h3>Local protocol failure</h3>
-    <p>
-      A client can reject a malformed or mismatched response locally even
-      when the server returned an otherwise successful transport status.
-    </p>
-  </article>
-</div>
+- **gRPC status:** Reports whether one RPC or stream completed successfully. Use the code first to choose correction, reconnection, or bounded retry behavior.
+- **Structured reason:** Operation Admission and Operation Lifecycle attach a stable reason to non-OK status. Software branches on the enum, never diagnostic text.
+- **Domain outcome:** A successful RPC may still report unsupported capability, rejected publication, failed operation, or unsupported cancellation.
+- **Local protocol failure:** A client can reject a malformed or mismatched response locally even when the server returned an otherwise successful transport status.
 
 ## Choose the correct error channel
 
@@ -83,11 +53,12 @@ status not listed here has no additional SFP-specific retry promise.
 | `NOT_FOUND` | Standard gRPC Health `Check` received an unknown or wildcard-like service name. | Correct the diagnostic lookup. Health `Watch` uses `SERVICE_UNKNOWN` instead. |
 | `INTERNAL` | The serving implementation failed its own contract, such as constructing an invalid response. | Reject the response, retain sanitized diagnostics, and do not treat the exchange as successful. |
 
-!!! important "A status is not retry authorization"
-
-    Retry eligibility also depends on the procedure, structured reason,
-    immutable request identity, current session and endpoint, and whether the
-    caller can prove that business work was not already admitted.
+> **A status is not retry authorization**
+>
+>
+> Retry eligibility also depends on the procedure, structured reason,
+> immutable request identity, current session and endpoint, and whether the
+> caller can prove that business work was not already admitted.
 
 ## Procedure map
 

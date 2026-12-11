@@ -16,46 +16,38 @@ The Provider publishes one generation-specific endpoint. The Agent trusts it
 only after the descriptor and Unix socket pass their separate validation
 boundaries.
 
-```stateforge-entity-flow
-source: endpoint-discovery-overview.yaml
-```
-
 ## Interactive walkthrough
 
-```stateforge-procedure
-source: endpoint-discovery.yaml
-scenario: success
-```
-
-??? info "Endpoint discovery sequence"
-
-    ```mermaid
-    sequenceDiagram
-        participant Provider as Provider Process
-        participant Directory as Discovery Directory
-        participant Socket as Unix Socket
-        participant Agent as StateForge Agent
-
-        Provider->>Provider: Retain installation UUID<br/>Allocate endpoint generation
-        Provider->>Socket: Bind generation-specific socket
-        Provider->>Directory: Atomically publish final descriptor
-        Directory-->>Agent: Filesystem notification (hint only)
-        Agent->>Directory: Open and read final descriptor
-        Agent->>Agent: Validate bounded JSON and filename correlation
-        Agent->>Socket: Validate path, type, owner, group, and mode
-
-        alt Descriptor and socket are trusted
-            Agent->>Socket: Open provisional gRPC channel
-            Socket->>Provider: Local HTTP/2 connection
-            Note over Provider,Agent: Continue to Bootstrap<br/>Peer identity is not yet proven
-        else Descriptor violates the Protocol contract
-            Agent->>Agent: Reject the observation
-            Note over Provider,Agent: No channel is created
-        else Filesystem or socket boundary is unsafe
-            Agent->>Agent: Reject the observation
-            Note over Provider,Agent: Valid JSON alone is not trusted
-        end
-    ```
+> **Endpoint discovery sequence**
+>
+>
+> ```mermaid
+> sequenceDiagram
+>     participant Provider as Provider Process
+>     participant Directory as Discovery Directory
+>     participant Socket as Unix Socket
+>     participant Agent as StateForge Agent
+>
+>     Provider->>Provider: Retain installation UUID<br/>Allocate endpoint generation
+>     Provider->>Socket: Bind generation-specific socket
+>     Provider->>Directory: Atomically publish final descriptor
+>     Directory-->>Agent: Filesystem notification (hint only)
+>     Agent->>Directory: Open and read final descriptor
+>     Agent->>Agent: Validate bounded JSON and filename correlation
+>     Agent->>Socket: Validate path, type, owner, group, and mode
+>
+>     alt Descriptor and socket are trusted
+>         Agent->>Socket: Open provisional gRPC channel
+>         Socket->>Provider: Local HTTP/2 connection
+>         Note over Provider,Agent: Continue to Bootstrap<br/>Peer identity is not yet proven
+>     else Descriptor violates the Protocol contract
+>         Agent->>Agent: Reject the observation
+>         Note over Provider,Agent: No channel is created
+>     else Filesystem or socket boundary is unsafe
+>         Agent->>Agent: Reject the observation
+>         Note over Provider,Agent: Valid JSON alone is not trusted
+>     end
+> ```
 
 ## Who implements endpoint discovery
 

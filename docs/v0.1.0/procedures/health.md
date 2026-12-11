@@ -16,48 +16,40 @@ Provider-wide Health is one input to availability. The Agent admits new work
 only while the current Watch reports `SERVING` and every other session
 prerequisite remains valid.
 
-```stateforge-entity-flow
-source: health-overview.yaml
-```
-
 ## Interactive walkthrough
 
-```stateforge-procedure
-source: health.yaml
-scenario: success
-```
-
-??? info "Health and availability sequence"
-
-    ```mermaid
-    sequenceDiagram
-        participant Provider as Provider Process
-        participant Health as gRPC Health Service
-        participant Agent as StateForge Agent
-
-        Provider->>Health: Register Provider-wide status
-        Provider->>Health: Set NOT_SERVING
-        Note over Provider,Agent: Bootstrap and manifest acceptance succeed
-        Provider->>Health: Startup complete and set SERVING
-        Agent->>Health: Watch Provider-wide status
-        Health-->>Agent: SERVING (current status)
-        Agent->>Agent: Validate Watch binding and prerequisites
-        Agent->>Agent: Mark Provider AVAILABLE
-
-        alt Provider cannot accept new work
-            Provider->>Health: Set NOT_SERVING
-            Health-->>Agent: NOT_SERVING
-            Agent->>Agent: Block new admission
-        else Provider recovers
-            Provider->>Health: Set SERVING
-            Health-->>Agent: SERVING
-            Agent->>Agent: Revalidate and mark AVAILABLE
-        else Watch or channel ends
-            Agent->>Agent: Mark health UNKNOWN
-            Agent->>Agent: Block new admission
-            Agent->>Health: Retry Watch with bounded backoff
-        end
-    ```
+> **Health and availability sequence**
+>
+>
+> ```mermaid
+> sequenceDiagram
+>     participant Provider as Provider Process
+>     participant Health as gRPC Health Service
+>     participant Agent as StateForge Agent
+>
+>     Provider->>Health: Register Provider-wide status
+>     Provider->>Health: Set NOT_SERVING
+>     Note over Provider,Agent: Bootstrap and manifest acceptance succeed
+>     Provider->>Health: Startup complete and set SERVING
+>     Agent->>Health: Watch Provider-wide status
+>     Health-->>Agent: SERVING (current status)
+>     Agent->>Agent: Validate Watch binding and prerequisites
+>     Agent->>Agent: Mark Provider AVAILABLE
+>
+>     alt Provider cannot accept new work
+>         Provider->>Health: Set NOT_SERVING
+>         Health-->>Agent: NOT_SERVING
+>         Agent->>Agent: Block new admission
+>     else Provider recovers
+>         Provider->>Health: Set SERVING
+>         Health-->>Agent: SERVING
+>         Agent->>Agent: Revalidate and mark AVAILABLE
+>     else Watch or channel ends
+>         Agent->>Agent: Mark health UNKNOWN
+>         Agent->>Agent: Block new admission
+>         Agent->>Health: Retry Watch with bounded backoff
+>     end
+> ```
 
 ## Who implements Health
 

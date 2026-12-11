@@ -13,64 +13,56 @@ unknown operation identity remains unknown.
 This example follows a database-maintenance operation from its first retained
 snapshot to a validated terminal result.
 
-```stateforge-entity-flow
-source: operation-lifecycle-overview.yaml
-```
-
 ## Interactive walkthrough
 
 Choose a scenario to examine successful execution, late attachment, reconnect
 gaps, failure, cancellation races, transport loss, and bounded backpressure.
 
-```stateforge-procedure
-source: operation-lifecycle.yaml
-scenario: success
-```
-
-??? info "Operation lifecycle sequence"
-
-    ```mermaid
-    sequenceDiagram
-        participant Agent as StateForge Agent
-        participant Service as Lifecycle Service
-        participant Record as Operation Record
-        participant Runtime as Provider Implementation
-
-        Agent->>Service: WatchOperation(operation ID, fingerprint, cursor)
-        Service->>Record: Capture current snapshot + subscribe
-        Record-->>Service: Current complete snapshot
-        Service-->>Agent: Snapshot replay
-
-        Runtime->>Record: Commit RUNNING
-        Record-->>Agent: RUNNING snapshot
-        Runtime->>Record: Commit normalized progress
-        Record-->>Agent: RUNNING + progress
-
-        alt Execution succeeds
-            Runtime->>Service: Candidate result
-            Service->>Service: Validate pinned result schema
-            Service->>Record: Commit SUCCEEDED
-            Record-->>Agent: SUCCEEDED + result
-        else Execution fails
-            Runtime->>Service: Normalized failure
-            Service->>Record: Commit FAILED + effects
-            Record-->>Agent: FAILED + effects
-        else Agent requests cancellation
-            Agent->>Service: CancelOperation
-            Service->>Record: Commit CANCELLATION_REQUESTED
-            Service-->>Agent: REQUESTED + current snapshot
-            Service->>Runtime: Cooperative interruption
-            alt Stop confirmed
-                Runtime->>Record: Commit CANCELLED + effects
-                Record-->>Agent: CANCELLED + effects
-            else Completion wins
-                Runtime->>Record: Commit SUCCEEDED or FAILED
-                Record-->>Agent: Actual terminal outcome
-            end
-        end
-
-        Service-->>Agent: Close Watch with gRPC OK
-    ```
+> **Operation lifecycle sequence**
+>
+>
+> ```mermaid
+> sequenceDiagram
+>     participant Agent as StateForge Agent
+>     participant Service as Lifecycle Service
+>     participant Record as Operation Record
+>     participant Runtime as Provider Implementation
+>
+>     Agent->>Service: WatchOperation(operation ID, fingerprint, cursor)
+>     Service->>Record: Capture current snapshot + subscribe
+>     Record-->>Service: Current complete snapshot
+>     Service-->>Agent: Snapshot replay
+>
+>     Runtime->>Record: Commit RUNNING
+>     Record-->>Agent: RUNNING snapshot
+>     Runtime->>Record: Commit normalized progress
+>     Record-->>Agent: RUNNING + progress
+>
+>     alt Execution succeeds
+>         Runtime->>Service: Candidate result
+>         Service->>Service: Validate pinned result schema
+>         Service->>Record: Commit SUCCEEDED
+>         Record-->>Agent: SUCCEEDED + result
+>     else Execution fails
+>         Runtime->>Service: Normalized failure
+>         Service->>Record: Commit FAILED + effects
+>         Record-->>Agent: FAILED + effects
+>     else Agent requests cancellation
+>         Agent->>Service: CancelOperation
+>         Service->>Record: Commit CANCELLATION_REQUESTED
+>         Service-->>Agent: REQUESTED + current snapshot
+>         Service->>Runtime: Cooperative interruption
+>         alt Stop confirmed
+>             Runtime->>Record: Commit CANCELLED + effects
+>             Record-->>Agent: CANCELLED + effects
+>         else Completion wins
+>             Runtime->>Record: Commit SUCCEEDED or FAILED
+>             Record-->>Agent: Actual terminal outcome
+>         end
+>     end
+>
+>     Service-->>Agent: Close Watch with gRPC OK
+> ```
 
 ## Who implements Operation Lifecycle
 
@@ -456,19 +448,20 @@ operation.
 | Observer stalled | `RESOURCE_EXHAUSTED` | `SLOW_OBSERVER` | Reattach with the last validated cursor. |
 | Provider unavailable | `UNAVAILABLE` | `PROVIDER_UNAVAILABLE` | Reconnect, revalidate, then retry with bounded backoff. |
 
-??? example "Example structured lifecycle error"
-
-    ``` { .json .annotate title="OperationLifecycleErrorDetail" }
-    {
-      "operationId": "22222222-2222-4222-8222-222222222222 (1)",
-      "reason": "LIFECYCLE_ERROR_REASON_CURSOR_AHEAD (2)",
-      "explanation": "The requested cursor is newer than the retained snapshot. (3)"
-    }
-    ```
-
-    1.  Correlates the failed lifecycle request.
-    2.  Supplies the stable machine-readable reason paired with `OUT_OF_RANGE`.
-    3.  Adds bounded, sanitized context only.
+> **Example structured lifecycle error**
+>
+>
+> ``` { .json .annotate title="OperationLifecycleErrorDetail" }
+> {
+>   "operationId": "22222222-2222-4222-8222-222222222222 (1)",
+>   "reason": "LIFECYCLE_ERROR_REASON_CURSOR_AHEAD (2)",
+>   "explanation": "The requested cursor is newer than the retained snapshot. (3)"
+> }
+> ```
+>
+> 1.  Correlates the failed lifecycle request.
+> 2.  Supplies the stable machine-readable reason paired with `OUT_OF_RANGE`.
+> 3.  Adds bounded, sanitized context only.
 
 Structured details travel in `google.rpc.Status.details` as a
 `google.protobuf.Any`. Business `FAILED` outcomes remain inside operation

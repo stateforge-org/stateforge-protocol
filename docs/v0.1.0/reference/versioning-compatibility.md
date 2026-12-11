@@ -10,41 +10,10 @@ owns it.
 
 ## Version map
 
-<div class="sf-docs-card-grid sf-docs-card-grid--two">
-  <article class="sf-docs-card">
-    <span class="sf-docs-card__label">DISTRIBUTION</span>
-    <h3><code>stateforge-protocol 0.1.0</code></h3>
-    <p>
-      Identifies one published Python artifact. It is selected by dependency
-      management and is never negotiated between an Agent and Provider.
-    </p>
-  </article>
-  <article class="sf-docs-card">
-    <span class="sf-docs-card__label">WIRE SESSION</span>
-    <h3><code>SFP 1.0</code></h3>
-    <p>
-      Selected during Bootstrap from the versions supported by both peers and
-      fixed for the resulting session.
-    </p>
-  </article>
-  <article class="sf-docs-card">
-    <span class="sf-docs-card__label">CONTRACT FAMILY</span>
-    <h3><code>*.v1</code></h3>
-    <p>
-      Names one versioned wire and Python API family. Wire packages use
-      <code>stateforge.sfp</code>; Python imports use
-      <code>stateforge_protocol.sfp</code>.
-    </p>
-  </article>
-  <article class="sf-docs-card">
-    <span class="sf-docs-card__label">DOCUMENT SHAPE</span>
-    <h3>Schema <code>1</code></h3>
-    <p>
-      Identifies a particular descriptor or manifest document shape. Each
-      schema is accepted or negotiated by its own procedure.
-    </p>
-  </article>
-</div>
+- **<code>stateforge-protocol 0.1.0</code>:** Identifies one published Python artifact. It is selected by dependency management and is never negotiated between an Agent and Provider.
+- **<code>SFP 1.0</code>:** Selected during Bootstrap from the versions supported by both peers and fixed for the resulting session.
+- **<code>*.v1</code>:** Names one versioned wire and Python API family. Wire packages use <code>stateforge.sfp</code>; Python imports use <code>stateforge_protocol.sfp</code>.
+- **Schema <code>1</code>:** Identifies a particular descriptor or manifest document shape. Each schema is accepted or negotiated by its own procedure.
 
 The complete set of versioned surfaces is:
 
@@ -88,11 +57,6 @@ represent additional `major.minor` versions:
 ### Interactive walkthrough
 
 Choose a scenario to follow version selection, rejection, and renegotiation.
-
-```stateforge-procedure
-source: version-negotiation.yaml
-scenario: success
-```
 
 Wire versions have no patch component. Patch versions belong to software
 artifacts, not Agent–Provider negotiation.
@@ -179,36 +143,11 @@ compatibility boundary:
 | Check | Protects |
 | --- | --- |
 | Buf lint, format, and `FILE` compatibility | Protobuf source structure and serialized API compatibility |
-| Deterministic generation check | Agreement between protobuf sources and published Python bindings |
-| Procedure contract tests | Semantic validation, limits, errors, canonicalization, and state rules |
-| Installed-package tests | The wheel and source distribution expose the promised public modules and data |
-| Agent and Provider consumer tests | Real consumers remain compatible with the exact built artifact |
-
-See [Conformance coverage](conformance-coverage.md) for evidence across every
-procedure and [CI/CD and artifact verification](ci-automation.md) for the
-artifact pipeline.
+| Rust contract tests | Semantic validation, limits, errors, canonicalization, and state rules, run against the shared fixtures |
+| Schema mirror tests | Limits restated by the normative JSON Schemas match the Rust contract constants |
+| Minimum Rust version build | Downstream crates on the supported toolchain can build the package |
 
 ## Related references
 
-<div class="sf-docs-card-grid sf-docs-card-grid--two">
-  <a class="sf-docs-card" href="../../bootstrap/">
-    <span class="sf-docs-card__label">NEGOTIATION</span>
-    <h3>Handshake and version negotiation</h3>
-    <p>Follow the exact request, selection, response, and failure behavior.</p>
-  </a>
-  <a class="sf-docs-card" href="../../procedures/provider-manifest/">
-    <span class="sf-docs-card__label">SCHEMA</span>
-    <h3>Provider manifest exchange</h3>
-    <p>See independent manifest-schema negotiation and declaration versions.</p>
-  </a>
-  <a class="sf-docs-card" href="../python-contracts/">
-    <span class="sf-docs-card__label">PYTHON</span>
-    <h3>Generated Python contracts</h3>
-    <p>Import messages, service bindings, constants, and validators by version.</p>
-  </a>
-  <a class="sf-docs-card" href="../ci-automation/">
-    <span class="sf-docs-card__label">VERIFICATION</span>
-    <h3>Artifact verification</h3>
-    <p>Understand the compatibility and consumer checks applied before release.</p>
-  </a>
-</div>
+- [Handshake and version negotiation](../bootstrap.md): Follow the exact request, selection, response, and failure behavior.
+- [Provider manifest exchange](../procedures/provider-manifest.md): See independent manifest-schema negotiation and declaration versions.

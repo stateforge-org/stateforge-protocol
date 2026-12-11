@@ -16,47 +16,39 @@ The Agent asks about manifest-declared operations. The Provider evaluates their
 declared requirement checks against the current target and returns a bounded,
 point-in-time evidence snapshot.
 
-```stateforge-entity-flow
-source: capability-assessment-overview.yaml
-```
-
 ## Interactive walkthrough
 
-```stateforge-procedure
-source: capability-assessment.yaml
-scenario: success
-```
-
-??? info "Capability assessment sequence"
-
-    ```mermaid
-    sequenceDiagram
-        participant Agent as StateForge Agent
-        participant Service as Capability Service
-        participant Checks as Requirement Checks
-        participant Runtime as Runtime Context
-
-        Note over Agent,Service: Current session, accepted manifest, Provider SERVING
-        Agent->>Service: AssessCapabilities(request)
-        Service->>Service: Validate request and live fences
-        Service->>Checks: Run distinct declared checks
-        Checks->>Runtime: Read-only inspection
-        Runtime-->>Checks: Point-in-time evidence
-        Checks-->>Service: Typed outcomes
-        Service->>Service: Normalize ordered findings
-        Service-->>Agent: AssessCapabilitiesResponse
-        Agent->>Agent: Validate exchange and currentness
-
-        alt Requirement unsatisfied
-            Agent->>Agent: Retain SUPPORTED_WITH_REQUIREMENTS
-        else Runtime incompatible
-            Agent->>Agent: Retain UNSUPPORTED
-        else Evidence inconclusive
-            Agent->>Agent: Retain INDETERMINATE
-        else All requirements satisfied
-            Agent->>Agent: Retain SUPPORTED
-        end
-    ```
+> **Capability assessment sequence**
+>
+>
+> ```mermaid
+> sequenceDiagram
+>     participant Agent as StateForge Agent
+>     participant Service as Capability Service
+>     participant Checks as Requirement Checks
+>     participant Runtime as Runtime Context
+>
+>     Note over Agent,Service: Current session, accepted manifest, Provider SERVING
+>     Agent->>Service: AssessCapabilities(request)
+>     Service->>Service: Validate request and live fences
+>     Service->>Checks: Run distinct declared checks
+>     Checks->>Runtime: Read-only inspection
+>     Runtime-->>Checks: Point-in-time evidence
+>     Checks-->>Service: Typed outcomes
+>     Service->>Service: Normalize ordered findings
+>     Service-->>Agent: AssessCapabilitiesResponse
+>     Agent->>Agent: Validate exchange and currentness
+>
+>     alt Requirement unsatisfied
+>         Agent->>Agent: Retain SUPPORTED_WITH_REQUIREMENTS
+>     else Runtime incompatible
+>         Agent->>Agent: Retain UNSUPPORTED
+>     else Evidence inconclusive
+>         Agent->>Agent: Retain INDETERMINATE
+>     else All requirements satisfied
+>         Agent->>Agent: Retain SUPPORTED
+>     end
+> ```
 
 ## Who implements Capability Assessment
 
@@ -91,14 +83,11 @@ from stateforge_provider import (
     requirement_check,
 )
 
-
 class WriteRequest(ProviderModel):
     content: str
 
-
 class WriteResult(ProviderModel):
     bytes_written: int
-
 
 class ExampleProvider(Provider):
     @requirement_check(
@@ -405,10 +394,11 @@ matches:
 | Operations | Same identifiers in the same order. |
 | Runtime context | Same deterministic `execution_context` hash. |
 
-!!! important "Reuse rule"
-
-    A change to any row invalidates the cached evidence. The Agent must run a new
-    assessment.
+> **Reuse rule**
+>
+>
+> A change to any row invalidates the cached evidence. The Agent must run a new
+> assessment.
 
 Cache reuse avoids repeating the same inspection. It does not authorize later
 operation admission. The Provider keeps no persistent idempotency ledger for this

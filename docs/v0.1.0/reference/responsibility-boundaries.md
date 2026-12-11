@@ -5,34 +5,9 @@ the Agent and Provider enforce it while making decisions that depend on their
 own live state. A rule should have one authoritative owner, even when both
 runtimes enforce it at their side of an RPC boundary.
 
-<div class="sf-docs-card-grid">
-  <article class="sf-docs-card">
-    <span class="sf-docs-card__label">PORTABLE CONTRACT</span>
-    <h3>Protocol</h3>
-    <p>
-      Defines wire shapes, fixed identities, limits, canonical values, state
-      transitions, and every validity decision that independent
-      implementations must make the same way.
-    </p>
-  </article>
-  <article class="sf-docs-card">
-    <span class="sf-docs-card__label">CLIENT RUNTIME</span>
-    <h3>Agent</h3>
-    <p>
-      Owns discovery trust, the selected endpoint and session, request
-      construction, availability, retries, caches, cursors, and orchestration.
-    </p>
-  </article>
-  <article class="sf-docs-card">
-    <span class="sf-docs-card__label">SERVER RUNTIME</span>
-    <h3>Provider</h3>
-    <p>
-      Owns the serving process, endpoint publication, declaration snapshots,
-      target inspection, operation execution, trigger retention, and optional
-      persistence.
-    </p>
-  </article>
-</div>
+- **Protocol:** Defines wire shapes, fixed identities, limits, canonical values, state transitions, and every validity decision that independent implementations must make the same way.
+- **Agent:** Owns discovery trust, the selected endpoint and session, request construction, availability, retries, caches, cursors, and orchestration.
+- **Provider:** Owns the serving process, endpoint publication, declaration snapshots, target inspection, operation execution, trigger retention, and optional persistence.
 
 ## Decide where a rule belongs
 
@@ -52,12 +27,13 @@ flowchart TD
 | Does the decision require the Agent's current observation or policy? | Agent | Whether a descriptor file is trusted, a session is current, or a retry remains eligible |
 | Does the decision require the serving process or managed target? | Provider | Whether the process is stopping, a requirement is satisfied, or an operation record still exists |
 
-!!! important "Import the rule; do not mirror it"
-
-    A copied service name, limit, regular expression, or semantic check is a
-    second contract even when its value currently matches. Agent and Provider
-    implementations import the Protocol-owned definition and add only their
-    live-state checks.
+> **Import the rule; do not mirror it**
+>
+>
+> A copied service name, limit, regular expression, or semantic check is a
+> second contract even when its value currently matches. Agent and Provider
+> implementations import the Protocol-owned definition and add only their
+> live-state checks.
 
 ## Ownership through the SFP lifecycle
 
@@ -122,8 +98,6 @@ Consumers use the public surface that owns the rule they are enforcing.
 | [`health_contract.py`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/health_contract.py) | StateForge's use of the standard gRPC Health service |
 | [`shared_endpoint.py`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/shared_endpoint.py) | Complete service inventory and Provider-oriented transport ceilings |
 | [`recovery.py`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/recovery.py) | Identity continuity across two independently validated sessions |
-
-See [Python contracts](python-contracts.md) for imports and usage examples.
 
 ## Keep runtime state outside Protocol
 

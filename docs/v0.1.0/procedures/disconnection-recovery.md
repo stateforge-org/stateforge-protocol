@@ -9,47 +9,39 @@ cannot roll work back, mark it failed, or authorize a second execution.
 The channel is only the transport. Admitted work and retained protocol state
 have their own lifetimes.
 
-```stateforge-entity-flow
-source: disconnection-recovery-overview.yaml
-```
-
 ## Interactive walkthrough
 
 Choose a scenario to inspect reconnect identity, replacement, missing state,
 lost replies, cursor recovery, trigger replay, and stale-session fencing.
 
-```stateforge-procedure
-source: disconnection-recovery.yaml
-scenario: same-process-reconnect
-```
-
-??? abstract "Recovery sequence"
-
-    ```mermaid
-    sequenceDiagram
-        participant Provider as Provider Runtime
-        participant State as Retained State
-        participant Agent as StateForge Agent
-
-        Provider--xAgent: Active channel closes
-        Agent->>Agent: Set UNKNOWN and stop new admission
-        Note over Provider,State: Existing work and retained state do not change
-
-        Agent->>Provider: Reconnect and run Handshake
-        Provider-->>Agent: Current identity and fresh session
-        Agent->>Agent: Classify identity transition
-        Agent->>Provider: GetManifest and start Health Watch
-        Provider-->>Agent: Accepted manifest and SERVING
-
-        alt Continuity may be proven
-            Agent->>Provider: Resolve admission and resume Watch
-            State-->>Agent: Retained current evidence
-            Provider-->>Agent: Identical pending trigger replay
-        else Prior state cannot be proven
-            Provider-->>Agent: Explicit unavailable or expired reason
-            Agent->>Agent: Preserve indeterminate outcome
-        end
-    ```
+> **Recovery sequence**
+>
+>
+> ```mermaid
+> sequenceDiagram
+>     participant Provider as Provider Runtime
+>     participant State as Retained State
+>     participant Agent as StateForge Agent
+>
+>     Provider--xAgent: Active channel closes
+>     Agent->>Agent: Set UNKNOWN and stop new admission
+>     Note over Provider,State: Existing work and retained state do not change
+>
+>     Agent->>Provider: Reconnect and run Handshake
+>     Provider-->>Agent: Current identity and fresh session
+>     Agent->>Agent: Classify identity transition
+>     Agent->>Provider: GetManifest and start Health Watch
+>     Provider-->>Agent: Accepted manifest and SERVING
+>
+>     alt Continuity may be proven
+>         Agent->>Provider: Resolve admission and resume Watch
+>         State-->>Agent: Retained current evidence
+>         Provider-->>Agent: Identical pending trigger replay
+>     else Prior state cannot be proven
+>         Provider-->>Agent: Explicit unavailable or expired reason
+>         Agent->>Agent: Preserve indeterminate outcome
+>     end
+> ```
 
 ## Who implements recovery
 
@@ -65,8 +57,6 @@ its original identity and ordering.
 The Protocol package classifies validated identity transitions. The actual
 state reconciliation remains in Operation Admission, Operation Lifecycle, and
 Trigger Publication; recovery defines no additional RPC.
-
-## Using the Python contract
 
 ### Contract sources
 
@@ -161,11 +151,12 @@ The four identity fields answer different questions:
 | `PROCESS_RESTARTED` | Greater generation and new runtime | Only from trustworthy restored state | `RESOLVE_ONLY` |
 | `INSTALLATION_REPLACED` | Different Provider instance | No | Do not send the old operation as recovery |
 
-!!! danger "Not a recovery transition"
-
-    Reusing the previous session, moving generation backward, or changing the
-    runtime without changing generation raises `RecoveryContractError`.
-    Reconciliation must stop.
+> **Not a recovery transition**
+>
+>
+> Reusing the previous session, moving generation backward, or changing the
+> runtime without changing generation raises `RecoveryContractError`.
+> Reconciliation must stop.
 
 ## Fence the old channel
 
