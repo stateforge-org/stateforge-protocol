@@ -1,4 +1,4 @@
-use stateforge_protocol_core::sfp::bootstrap::v1::{
+use stateforge_protocol::sfp::bootstrap::v1::{
     ProtocolVersion,
     validation::{BootstrapValidationError, validate_protocol_version},
 };

@@ -1,3 +1,0 @@
-[env]
-# Repository root used by the Protocol core build script and conformance tests.
-STATEFORGE_PROTOCOL_REPOSITORY_ROOT = { value = ".", relative = true, force = true }

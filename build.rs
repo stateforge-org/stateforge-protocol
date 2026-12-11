@@ -1,8 +1,7 @@
-use std::path::PathBuf;
+use std::path::Path;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let repository_root = PathBuf::from(std::env::var("STATEFORGE_PROTOCOL_REPOSITORY_ROOT")?);
-    let proto_root = repository_root.join("proto");
+    let proto_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("proto");
     let protoc = protoc_bin_vendored::protoc_bin_path()?;
     let protobuf_include = protoc_bin_vendored::include_path()?;
 
@@ -21,7 +20,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     for proto in &proto_paths {
         println!("cargo:rerun-if-changed={}", proto.display());
     }
-    println!("cargo:rerun-if-env-changed=STATEFORGE_PROTOCOL_REPOSITORY_ROOT");
     tonic_prost_build::configure()
         .build_client(true)
         .build_server(true)

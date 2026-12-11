@@ -1,11 +1,11 @@
 use std::path::Path;
 
 use serde_json::Value;
-use stateforge_protocol_core::sfp::schema::{SchemaError, SchemaValidator};
+use stateforge_protocol::sfp::schema::{SchemaError, SchemaValidator};
 
 #[test]
 fn packaged_manifest_schema_matches_shared_vectors() {
-    let root = Path::new(env!("STATEFORGE_PROTOCOL_REPOSITORY_ROOT"));
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let source = std::fs::read_to_string(
         root.join("schemas/stateforge_protocol/sfp/manifest/v1/manifest.schema.json"),
     )

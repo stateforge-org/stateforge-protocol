@@ -1,12 +1,12 @@
 use std::path::Path;
 
 use serde_json::{Value, json};
-use stateforge_protocol_core::sfp::canonical_json::{self, CanonicalJsonError};
-use stateforge_protocol_core::sfp::fingerprint::sha256_fingerprint;
+use stateforge_protocol::sfp::canonical_json::{self, CanonicalJsonError};
+use stateforge_protocol::sfp::fingerprint::sha256_fingerprint;
 
 #[test]
 fn canonical_bytes_and_fingerprints_match_shared_vectors() {
-    let fixtures = Path::new(env!("STATEFORGE_PROTOCOL_REPOSITORY_ROOT"))
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures/conformance/canonical-json.json");
     let source = std::fs::read_to_string(fixtures).expect("read canonical JSON vectors");
     let cases: Vec<Value> = serde_json::from_str(&source).expect("parse canonical JSON vectors");

@@ -1,7 +1,7 @@
-use stateforge_protocol_core::sfp::primitives::{InvalidCanonicalUuid4, parse_canonical_uuid4};
+use stateforge_protocol::sfp::primitives::{InvalidCanonicalUuid4, parse_canonical_uuid4};
 
 const UUID_CASES: &str = include_str!(concat!(
-    env!("STATEFORGE_PROTOCOL_REPOSITORY_ROOT"),
+    env!("CARGO_MANIFEST_DIR"),
     "/tests/fixtures/conformance/canonical-uuid4.json"
 ));
 

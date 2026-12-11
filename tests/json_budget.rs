@@ -1,4 +1,4 @@
-use stateforge_protocol_core::sfp::json_budget::{JsonBudget, JsonBudgetError};
+use stateforge_protocol::sfp::json_budget::{JsonBudget, JsonBudgetError};
 
 #[test]
 fn object_key_and_value_are_nodes_and_utf8_is_charged_in_bytes() {

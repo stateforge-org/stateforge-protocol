@@ -3,13 +3,13 @@
 use std::path::Path;
 
 use serde_json::Value;
-use stateforge_protocol_core::sfp::{
+use stateforge_protocol::sfp::{
     bootstrap, capability_assessment, manifest, operation_admission, operation_lifecycle,
     trigger_publication,
 };
 
 fn packaged_schema(procedure: &str) -> Value {
-    let path = Path::new(env!("STATEFORGE_PROTOCOL_REPOSITORY_ROOT")).join(format!(
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
         "schemas/stateforge_protocol/sfp/{procedure}/v1/{procedure}.schema.json"
     ));
     let source = std::fs::read_to_string(&path)
