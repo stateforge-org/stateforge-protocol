@@ -12,4 +12,5 @@ pub mod operation_admission;
 pub mod operation_lifecycle;
 pub mod primitives;
 pub mod schema;
+pub mod shared_endpoint;
 pub mod trigger_publication;
