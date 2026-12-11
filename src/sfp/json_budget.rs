@@ -3,8 +3,10 @@
 use std::error::Error;
 use std::fmt;
 
+use serde_json::Value;
+
 /// Why a JSON resource budget was exceeded.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum JsonBudgetError {
     /// Containers were nested beyond the allowed depth.
     Nesting,
@@ -23,73 +25,90 @@ impl fmt::Display for JsonBudgetError {
 
 impl Error for JsonBudgetError {}
 
-/// Count nodes and estimated bytes for one JSON traversal.
+/// Reject JSON that exceeds a depth, node, or estimated-size budget.
 ///
-/// Object keys count as string nodes. This estimate is separate from the
-/// canonical encoder's exact byte limit.
-pub struct JsonBudget {
+/// Every value and object key is a node. The size estimate charges strings
+/// their UTF-8 length plus delimiters, containers their entry count plus
+/// delimiters, and other scalars one byte. It is separate from the canonical
+/// encoder's exact output limit.
+///
+/// # Errors
+///
+/// Returns [`JsonBudgetError::Nesting`] when containers nest beyond
+/// `maximum_depth`, and [`JsonBudgetError::Resources`] when the node count,
+/// one container's entry count, or the estimated size exceeds its limit.
+pub fn require_bounded_json(
+    value: &Value,
     maximum_depth: usize,
     maximum_nodes: usize,
-    remaining_nodes: usize,
-    remaining_bytes: usize,
-}
-
-impl JsonBudget {
-    /// Start an empty traversal with procedure-supplied limits.
-    pub fn new(maximum_depth: usize, maximum_nodes: usize, maximum_bytes: usize) -> Self {
-        Self {
-            maximum_depth,
-            maximum_nodes,
-            remaining_nodes: maximum_nodes,
-            remaining_bytes: maximum_bytes,
+    maximum_bytes: usize,
+) -> Result<(), JsonBudgetError> {
+    let mut nodes = Allowance(maximum_nodes);
+    let mut bytes = Allowance(maximum_bytes);
+    let mut pending = vec![(Node::Value(value), 0)];
+    while let Some((node, depth)) = pending.pop() {
+        nodes.spend(1)?;
+        match node {
+            Node::Key(text) => bytes.spend(text.len().saturating_add(2))?,
+            Node::Value(Value::String(text)) => bytes.spend(text.len().saturating_add(2))?,
+            Node::Value(Value::Array(items)) => {
+                container(
+                    depth + 1,
+                    items.len(),
+                    maximum_depth,
+                    maximum_nodes,
+                    &mut bytes,
+                )?;
+                pending.extend(items.iter().map(|item| (Node::Value(item), depth + 1)));
+            }
+            Node::Value(Value::Object(entries)) => {
+                container(
+                    depth + 1,
+                    entries.len(),
+                    maximum_depth,
+                    maximum_nodes,
+                    &mut bytes,
+                )?;
+                for (key, item) in entries {
+                    pending.push((Node::Key(key), depth + 1));
+                    pending.push((Node::Value(item), depth + 1));
+                }
+            }
+            Node::Value(_) => bytes.spend(1)?,
         }
     }
+    Ok(())
+}
 
-    /// Count a value or object key before charging its estimated size.
-    pub fn node(&mut self) -> Result<(), JsonBudgetError> {
-        self.remaining_nodes = self
-            .remaining_nodes
-            .checked_sub(1)
+enum Node<'a> {
+    Key(&'a str),
+    Value(&'a Value),
+}
+
+struct Allowance(usize);
+
+impl Allowance {
+    fn spend(&mut self, amount: usize) -> Result<(), JsonBudgetError> {
+        self.0 = self
+            .0
+            .checked_sub(amount)
             .ok_or(JsonBudgetError::Resources)?;
         Ok(())
     }
+}
 
-    /// Charge container overhead and check nesting and direct entry counts.
-    pub fn container(&mut self, depth: usize, entries: usize) -> Result<(), JsonBudgetError> {
-        if depth > self.maximum_depth {
-            return Err(JsonBudgetError::Nesting);
-        }
-        if entries > self.maximum_nodes {
-            return Err(JsonBudgetError::Resources);
-        }
-        self.charge_with_delimiters(entries)
+fn container(
+    depth: usize,
+    entries: usize,
+    maximum_depth: usize,
+    maximum_nodes: usize,
+    bytes: &mut Allowance,
+) -> Result<(), JsonBudgetError> {
+    if depth > maximum_depth {
+        return Err(JsonBudgetError::Nesting);
     }
-
-    /// Charge a UTF-8 string and its delimiters.
-    pub fn string(&mut self, utf8_bytes: usize) -> Result<(), JsonBudgetError> {
-        self.charge_with_delimiters(utf8_bytes)
+    if entries > maximum_nodes {
+        return Err(JsonBudgetError::Resources);
     }
-
-    /// Charge a null, boolean, or numeric value in the estimate.
-    pub fn scalar(&mut self) -> Result<(), JsonBudgetError> {
-        self.charge_bytes(1)
-    }
-
-    /// Reject a known lower bound before converting the value to UTF-8.
-    pub fn check_minimum_bytes(&self, bytes: usize) -> Result<(), JsonBudgetError> {
-        if bytes > self.remaining_bytes {
-            return Err(JsonBudgetError::Resources);
-        }
-        Ok(())
-    }
-
-    fn charge_with_delimiters(&mut self, bytes: usize) -> Result<(), JsonBudgetError> {
-        self.charge_bytes(bytes.checked_add(2).ok_or(JsonBudgetError::Resources)?)
-    }
-
-    fn charge_bytes(&mut self, bytes: usize) -> Result<(), JsonBudgetError> {
-        self.check_minimum_bytes(bytes)?;
-        self.remaining_bytes -= bytes;
-        Ok(())
-    }
+    bytes.spend(entries.saturating_add(2))
 }

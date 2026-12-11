@@ -7,12 +7,12 @@ use std::io::{self, Write};
 use serde_json::Value;
 
 const MAX_SAFE_INTEGER: i64 = (1 << 53) - 1;
-// Guard recursive traversal, including cyclic inputs from language bindings.
-// Versioned procedure limits remain separate.
+// Guard the recursive encoder against stack exhaustion. Versioned procedure
+// limits remain separate and lower.
 const MAX_VALUE_DEPTH: usize = 256;
 
 /// Why a value could not be encoded as an SFP preimage.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CanonicalJsonError {
     /// The value cannot be represented interoperably.
     InvalidValue,
@@ -39,20 +39,6 @@ impl Error for CanonicalJsonError {}
 /// excessive nesting, or [`CanonicalJsonError::OutputLimit`] if the canonical
 /// byte length exceeds the optional maximum.
 pub fn to_vec(value: &Value, maximum_bytes: Option<usize>) -> Result<Vec<u8>, CanonicalJsonError> {
-    encode(maximum_bytes, |encoder| write_value(encoder, value))
-}
-
-/// Encode one value from a language adapter without materializing a Rust JSON tree.
-///
-/// The callback must write exactly one value and propagate any encoder error.
-///
-/// # Errors
-///
-/// Returns the callback's error if the value cannot be encoded.
-pub fn encode(
-    maximum_bytes: Option<usize>,
-    write_value: impl FnOnce(&mut Encoder) -> Result<(), CanonicalJsonError>,
-) -> Result<Vec<u8>, CanonicalJsonError> {
     let mut encoder = Encoder {
         output: Output {
             bytes: Vec::new(),
@@ -60,7 +46,7 @@ pub fn encode(
         },
         depth: 0,
     };
-    write_value(&mut encoder)?;
+    write_value(&mut encoder, value)?;
     Ok(encoder.output.bytes)
 }
 
@@ -80,28 +66,25 @@ fn write_value(encoder: &mut Encoder, value: &Value) -> Result<(), CanonicalJson
     }
 }
 
-/// Incrementally encode a canonical JSON value into a caller-bounded buffer.
-///
-/// Write methods return an error for unrepresentable input or if appending
-/// output would exceed the byte limit. Each container callback writes one value.
-pub struct Encoder {
+/// Write methods fail for unrepresentable input or output beyond the byte limit.
+struct Encoder {
     output: Output,
     depth: usize,
 }
 
 impl Encoder {
     /// Write a JSON null.
-    pub fn null(&mut self) -> Result<(), CanonicalJsonError> {
+    fn null(&mut self) -> Result<(), CanonicalJsonError> {
         self.output.append(b"null")
     }
 
     /// Write a JSON boolean.
-    pub fn boolean(&mut self, value: bool) -> Result<(), CanonicalJsonError> {
+    fn boolean(&mut self, value: bool) -> Result<(), CanonicalJsonError> {
         self.output.append(if value { b"true" } else { b"false" })
     }
 
     /// Write an integer in the SFP safe-integer range.
-    pub fn integer(&mut self, value: i64) -> Result<(), CanonicalJsonError> {
+    fn integer(&mut self, value: i64) -> Result<(), CanonicalJsonError> {
         if !(-MAX_SAFE_INTEGER..=MAX_SAFE_INTEGER).contains(&value) {
             return Err(CanonicalJsonError::InvalidValue);
         }
@@ -109,7 +92,7 @@ impl Encoder {
     }
 
     /// Write a finite binary64 value in ECMAScript notation.
-    pub fn float(&mut self, value: f64) -> Result<(), CanonicalJsonError> {
+    fn float(&mut self, value: f64) -> Result<(), CanonicalJsonError> {
         if !value.is_finite() {
             return Err(CanonicalJsonError::InvalidValue);
         }
@@ -123,13 +106,13 @@ impl Encoder {
     }
 
     /// Write a UTF-8 JSON string without escaping non-ASCII characters.
-    pub fn string(&mut self, text: &str) -> Result<(), CanonicalJsonError> {
+    fn string(&mut self, text: &str) -> Result<(), CanonicalJsonError> {
         // Only the bounded writer can cause string serialization to fail.
         serde_json::to_writer(&mut self.output, text).map_err(|_| CanonicalJsonError::OutputLimit)
     }
 
     /// Write an array, visiting items in their original order.
-    pub fn array<T>(
+    fn array<T>(
         &mut self,
         items: impl IntoIterator<Item = T>,
         write_item: impl Fn(&mut Self, T) -> Result<(), CanonicalJsonError>,
@@ -147,7 +130,7 @@ impl Encoder {
     }
 
     /// Write an object with unique keys, sorted by their raw UTF-16 code units.
-    pub fn object<K: AsRef<str>, V>(
+    fn object<K: AsRef<str>, V>(
         &mut self,
         fields: impl IntoIterator<Item = Result<(K, V), CanonicalJsonError>>,
         write_value: impl Fn(&mut Self, V) -> Result<(), CanonicalJsonError>,
