@@ -1,6 +1,6 @@
 ---
 name: stateforge-pr-review
-description: Prepare or review one StateForge pull request against its DPT milestone and GitHub Issue, architecture boundary, Python and protocol standards, tests, documentation, and packaging. Use when drafting a PR, reviewing a branch or diff, addressing review comments, or deciding whether a StateForge change is ready for human review.
+description: Prepare or review one StateForge pull request against its DPT milestone and GitHub Issue, architecture boundary, Rust and protocol standards, tests, documentation, and packaging. Use when drafting a PR, reviewing a branch or diff, addressing review comments, or deciding whether a StateForge change is ready for human review.
 ---
 
 # StateForge Pull Request Review
@@ -29,10 +29,10 @@ review. Do not submit a formal GitHub review or approval as part of this skill.
    error semantics.
 4. Missing observable behavior, failure coverage, documentation, packaging, or
    generated-artifact updates.
-5. Python clarity, typing, docstrings, and unnecessary abstractions.
+5. Rust clarity, module placement, documentation, and unnecessary abstractions.
 
-Apply the repository's StateForge Python-development skill to handwritten
-Python. Apply the protocol-development skill to SFP changes. Prefer cohesive,
+Apply the repository's StateForge Rust-development skills to Rust code. Apply
+the protocol-development skill to SFP changes. Prefer cohesive,
 direct code; do not demand helpers, layers, or patterns unless they materially
 improve reuse, clarity, or separation of concerns.
 

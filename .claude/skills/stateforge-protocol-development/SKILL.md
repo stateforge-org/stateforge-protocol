@@ -139,6 +139,6 @@ and Provider-controlled; do not make it a universal runtime requirement.
 
 Exercise success, invalid input, incompatible versions, deadlines,
 disconnection, replay, and cancellation where they apply. Run Buf lint,
-generation/freshness and compatibility checks for contracts, plus every
-configured Ruff, mypy, pytest, package-build, and MkDocs gate in the affected
-repository.
+format and compatibility checks for contracts, plus every configured gate in
+the affected repository (in Protocol: `cargo fmt`, Clippy, `cargo test` on
+stable and Rust 1.85, and `cargo doc`).
