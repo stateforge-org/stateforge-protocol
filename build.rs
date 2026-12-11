@@ -1,12 +1,17 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let proto_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("proto");
+    let descriptor_path = PathBuf::from(std::env::var("OUT_DIR")?).join("sfp_descriptor.bin");
     let protoc = protoc_bin_vendored::protoc_bin_path()?;
     let protobuf_include = protoc_bin_vendored::include_path()?;
 
     let mut prost_config = tonic_prost_build::Config::new();
-    prost_config.protoc_executable(protoc);
+    prost_config
+        .protoc_executable(protoc)
+        .file_descriptor_set_path(&descriptor_path)
+        .compile_well_known_types()
+        .extern_path(".google.protobuf", "::pbjson_types");
     let protos = [
         "stateforge_protocol/sfp/bootstrap/v1/bootstrap.proto",
         "stateforge_protocol/sfp/manifest/v1/manifest.proto",
@@ -24,6 +29,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .build_client(true)
         .build_server(true)
         .compile_with_config(prost_config, &proto_paths, &[proto_root, protobuf_include])?;
+
+    pbjson_build::Builder::new()
+        .register_descriptors(&std::fs::read(&descriptor_path)?)?
+        .emit_fields()
+        .build(&[".stateforge"])?;
 
     Ok(())
 }
