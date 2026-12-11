@@ -155,6 +155,18 @@ jobs:
           breaking-against: ${{ inputs.breaking-against }}
           evidence-directory: evidence/source
 
+      - name: Verify generated Python contracts are current
+        shell: bash
+        run: |
+          set -euo pipefail
+          buf generate
+          git diff --exit-code -- src
+          untracked="$(git ls-files --others --exclude-standard -- src)"
+          if [[ -n "${untracked}" ]]; then
+            printf 'Generated files missing from the checkout:\n%s\n' "${untracked}"
+            exit 1
+          fi
+
       - name: Run Python and documentation checks
         shell: bash
         run: |
