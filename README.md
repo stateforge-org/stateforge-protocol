@@ -77,7 +77,8 @@ contract:
 - versioned limits, reason codes, and other contract constants;
 - context-independent semantic validation, canonical JSON, and fingerprints;
   and
-- Draft 2020-12 validation against the normative schemas in `schemas/`.
+- validation of messages as typed values, and of embedded JSON Schemas
+  against Draft 2020-12.
 
 Add it as a git dependency:
 

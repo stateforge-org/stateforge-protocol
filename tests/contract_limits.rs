@@ -4,8 +4,7 @@ use std::path::Path;
 
 use serde_json::Value;
 use stateforge_protocol::sfp::{
-    bootstrap, capability_assessment, manifest, operation_admission, operation_lifecycle,
-    trigger_publication,
+    bootstrap, capability_assessment, operation_admission, operation_lifecycle, trigger_publication,
 };
 
 fn packaged_schema(procedure: &str) -> Value {
@@ -68,110 +67,6 @@ fn capability_assessment_schema_mirrors_contract_limits() {
             ),
         ],
     );
-}
-
-#[test]
-fn manifest_schema_mirrors_contract_limits() {
-    use manifest::v1::contract::*;
-    assert_mirrors(
-        "manifest",
-        &[
-            (
-                "/$defs/getManifestRequest/properties/supportedManifestSchemaVersions/maxItems",
-                limit(MAX_SUPPORTED_SCHEMA_VERSIONS),
-            ),
-            (
-                "/$defs/getManifestRequest/properties/supportedManifestSchemaVersions/items/maximum",
-                u64::from(MAX_SCHEMA_VERSION),
-            ),
-            (
-                "/$defs/sessionId/maxLength",
-                limit(MAX_SESSION_ID_CODE_POINTS),
-            ),
-            (
-                "/$defs/providerManifest/properties/operations/maxProperties",
-                limit(MAX_OPERATIONS),
-            ),
-            (
-                "/$defs/providerManifest/properties/triggers/maxProperties",
-                limit(MAX_TRIGGERS),
-            ),
-            (
-                "/$defs/providerManifest/properties/runtimeRequirements/maxProperties",
-                limit(MAX_RUNTIME_REQUIREMENTS),
-            ),
-            (
-                "/$defs/providerManifest/properties/platforms/maxItems",
-                limit(MAX_PLATFORMS),
-            ),
-            (
-                "/$defs/providerPresentation/properties/presentationSchemaVersion/const",
-                u64::from(PRESENTATION_SCHEMA_VERSION),
-            ),
-            (
-                "/$defs/providerPresentation/properties/operations/maxProperties",
-                limit(MAX_PRESENTATION_OPERATIONS),
-            ),
-            (
-                "/$defs/providerPresentation/properties/triggers/maxProperties",
-                limit(MAX_PRESENTATION_TRIGGERS),
-            ),
-            (
-                "/$defs/presentationTarget/properties/surfaces/maxProperties",
-                limit(MAX_PRESENTATION_SURFACES_PER_TARGET),
-            ),
-            (
-                "/$defs/componentNode/properties/children/maxItems",
-                limit(MAX_COMPONENT_CHILDREN),
-            ),
-            (
-                "/$defs/componentNode/properties/bindings/maxProperties",
-                limit(MAX_COMPONENT_BINDINGS),
-            ),
-            (
-                "/$defs/componentNode/properties/assetBindings/maxProperties",
-                limit(MAX_COMPONENT_ASSET_BINDINGS),
-            ),
-            (
-                "/$defs/providerPresentation/properties/rendererRequirements/maxProperties",
-                limit(MAX_RENDERER_REQUIREMENTS),
-            ),
-            (
-                "/$defs/rendererRequirement/properties/permissions/maxItems",
-                limit(MAX_RENDERER_PERMISSIONS),
-            ),
-            (
-                "/$defs/repetition/properties/maxItems/maximum",
-                limit(MAX_REPETITION_ITEMS),
-            ),
-            (
-                "/$defs/providerPresentation/properties/assets/maxProperties",
-                limit(MAX_PRESENTATION_ASSETS),
-            ),
-            (
-                "/$defs/presentationAsset/properties/width/maximum",
-                u64::from(MAX_PRESENTATION_ASSET_DIMENSION),
-            ),
-            (
-                "/$defs/presentationAsset/properties/height/maximum",
-                u64::from(MAX_PRESENTATION_ASSET_DIMENSION),
-            ),
-            (
-                "/$defs/presentationScope/maxLength",
-                limit(MAX_PRESENTATION_SCOPE_CODE_POINTS),
-            ),
-        ],
-    );
-    let schema = packaged_schema("manifest");
-    let mut media_types: Vec<&str> = schema
-        .pointer("/$defs/presentationAsset/properties/mediaType/enum")
-        .and_then(Value::as_array)
-        .expect("presentation asset media type enum")
-        .iter()
-        .filter_map(Value::as_str)
-        .collect();
-    media_types.sort_unstable();
-    assert_eq!(media_types, ALLOWED_PRESENTATION_MEDIA_TYPES);
 }
 
 #[test]

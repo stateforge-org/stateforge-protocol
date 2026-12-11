@@ -1,12 +1,10 @@
 //! Semantic validation for Provider Manifest v1 exchanges.
 //!
-//! Manifest and presentation documents are validated as their ProtoJSON
-//! projections, because the packaged schema and the revision preimages are
-//! defined over that projection.
+//! Messages are checked as typed protobuf values. JSON is used only where the
+//! contract is JSON: embedded JSON Schemas, and the RFC 8785 preimages from
+//! which manifest and presentation revisions are computed.
 
-use std::collections::HashMap;
 use std::fmt;
-use std::sync::OnceLock;
 
 use prost::Message;
 use serde::Serialize;
@@ -18,20 +16,14 @@ use super::contract::{
     MAX_PRESENTATION_REVISION_PREIMAGE_BYTES, MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES,
     MAX_SCHEMA_NODES, PRESENTATION_SCHEMA_VERSION,
 };
+use super::structure;
 use super::{GetManifestRequest, GetManifestResponse, ProviderManifest, ProviderPresentation};
 use crate::sfp::canonical_json::{self, CanonicalJsonError};
 use crate::sfp::fingerprint::sha256_fingerprint;
 use crate::sfp::json_budget::{JsonBudgetError, require_bounded_json};
-use crate::sfp::primitives::parse_canonical_uuid4;
-use crate::sfp::schema::SchemaValidator;
+use crate::sfp::primitives::{is_sha256_digest, parse_canonical_uuid4};
 
 pub const JSON_SCHEMA_DRAFT_2020_12_URI: &str = "https://json-schema.org/draft/2020-12/schema";
-
-const SCHEMA_DOCUMENT: &str = include_str!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/schemas/stateforge_protocol/sfp/manifest/v1/manifest.schema.json"
-));
-const CONTRACT_NAME: &str = "P1";
 
 /// Manifest data violates the v1 contract. Rejected values are never echoed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -69,8 +61,14 @@ impl std::error::Error for ManifestValidationError {}
 /// The rule a Manifest exchange violated.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ManifestViolation {
-    Schema { keyword: String },
-    UnknownDefinition,
+    /// A message field breaks a structural rule.
+    Field(FieldRule),
+    /// An embedded schema is not a Draft 2020-12 object schema.
+    InvalidSchemaDocument,
+    /// An embedded schema changes its base URI with `$id`.
+    SchemaIdentifier,
+    /// An embedded schema references something outside itself.
+    NonLocalReference,
     JsonBudget(JsonBudgetError),
     CanonicalPreimageLimit,
     NonInteroperableJson,
@@ -119,11 +117,11 @@ pub enum ManifestViolation {
 impl fmt::Display for ManifestViolation {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let message = match self {
-            Self::Schema { keyword } => {
-                return write!(formatter, "violates {CONTRACT_NAME} {keyword} constraint");
-            }
+            Self::Field(rule) => return rule.fmt(formatter),
             Self::JsonBudget(error) => return error.fmt(formatter),
-            Self::UnknownDefinition => "unknown packaged schema definition",
+            Self::InvalidSchemaDocument => "not a Draft 2020-12 object schema",
+            Self::SchemaIdentifier => "schema must not declare $id",
+            Self::NonLocalReference => "schema reference must be local",
             Self::CanonicalPreimageLimit => "canonical preimage limit exceeded",
             Self::NonInteroperableJson => "non-interoperable JSON value",
             Self::SerializedMessageLimit => "serialized message exceeds the protocol limit",
@@ -172,6 +170,32 @@ impl fmt::Display for ManifestViolation {
             Self::InvalidPng => "invalid PNG content",
         };
         formatter.write_str(message)
+    }
+}
+
+/// The structural rule a message field breaks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FieldRule {
+    Missing,
+    Length,
+    Format,
+    Count,
+    Duplicate,
+    Range,
+    Unsupported,
+}
+
+impl fmt::Display for FieldRule {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::Missing => "is required",
+            Self::Length => "has an invalid length",
+            Self::Format => "has an invalid format",
+            Self::Count => "has an invalid number of entries",
+            Self::Duplicate => "contains duplicates",
+            Self::Range => "is out of range",
+            Self::Unsupported => "has an unsupported value",
+        })
     }
 }
 
@@ -278,11 +302,11 @@ pub struct ValidatedManifestExchange {
     pub presentation: PresentationOutcome,
 }
 
-/// Validate a Manifest request's size and packaged structure.
+/// Validate a Manifest request's size and structure.
 ///
 /// # Errors
 ///
-/// Returns a [`ManifestValidationError`] at path `request`.
+/// Returns a [`ManifestValidationError`] naming the rejected field.
 pub fn validate_manifest_request(
     request: &GetManifestRequest,
 ) -> Result<(), ManifestValidationError> {
@@ -292,39 +316,14 @@ pub fn validate_manifest_request(
             ManifestViolation::SerializedMessageLimit,
         ));
     }
-    validate_structure(
-        &project(request, "request")?,
-        "getManifestRequest",
-        "request",
-    )
-}
-
-/// Validate a value against one definition of the packaged Manifest schema.
-///
-/// # Errors
-///
-/// Returns a [`ManifestValidationError`] at `path` naming the violated keyword.
-pub fn validate_structure(
-    value: &Value,
-    definition: &str,
-    path: &str,
-) -> Result<(), ManifestValidationError> {
-    let validator = definitions()
-        .get(definition)
-        .ok_or_else(|| ManifestValidationError::new(path, ManifestViolation::UnknownDefinition))?;
-    match validator.first_violation(value) {
-        None => Ok(()),
-        Some(keyword) => Err(ManifestValidationError::new(
-            path,
-            ManifestViolation::Schema { keyword },
-        )),
-    }
+    structure::request(request)
 }
 
 /// Validate one embedded JSON Schema document.
 ///
-/// The schema must be a bounded Draft 2020-12 object whose references stay
-/// local and whose secret (`writeOnly`) instances carry no value annotations.
+/// The schema must be a bounded Draft 2020-12 object schema whose references
+/// stay local and whose secret (`writeOnly`) instances carry no value
+/// annotations.
 ///
 /// # Errors
 ///
@@ -336,7 +335,15 @@ pub fn validate_schema(
 ) -> Result<(), ManifestValidationError> {
     bounded_json(document, path, MAX_EMBEDDED_JSON_DEPTH, limits)?;
     canonical_bytes(document)?;
-    validate_structure(document, "schemaDocument", path)?;
+    let is_object_schema = document.get("$schema").and_then(Value::as_str)
+        == Some(JSON_SCHEMA_DRAFT_2020_12_URI)
+        && document.get("type").and_then(Value::as_str) == Some("object");
+    if !is_object_schema || !jsonschema::draft202012::meta::is_valid(document) {
+        return Err(ManifestValidationError::new(
+            path,
+            ManifestViolation::InvalidSchemaDocument,
+        ));
+    }
     super::schema_inspection::inspect_schema(document, path, limits.max_schema_nodes)
 }
 
@@ -349,7 +356,8 @@ pub fn validate_manifest_document(
     manifest: &ProviderManifest,
     limits: &ManifestValidationLimits,
 ) -> Result<Vec<u8>, ManifestValidationError> {
-    validate_manifest_value(&project(manifest, "manifest")?, limits)
+    structure::manifest(manifest)?;
+    manifest_document(manifest, limits).map(|(_, document)| document)
 }
 
 /// Return the revision of a manifest declared by one Provider instance.
@@ -398,10 +406,23 @@ pub fn validate_presentation_document(
     manifest: &ProviderManifest,
     limits: &ManifestValidationLimits,
 ) -> Result<Vec<u8>, ManifestValidationError> {
+    structure::presentation(presentation)?;
     let document = project(presentation, "presentation")?;
-    require_presentation_structure(&document, limits)?;
+    require_bounded_json(
+        &document,
+        MAX_EMBEDDED_JSON_DEPTH + 4,
+        limits.max_json_nodes,
+        MAX_PRESENTATION_REVISION_PREIMAGE_BYTES,
+    )
+    .map_err(|error| {
+        ManifestValidationError::new("presentation", ManifestViolation::JsonBudget(error))
+    })?;
     super::presentation::validate_semantics(presentation, manifest)?;
-    canonical_presentation_bytes(&document)
+    canonicalize(
+        &document,
+        MAX_PRESENTATION_REVISION_PREIMAGE_BYTES,
+        "presentation",
+    )
 }
 
 /// Validate a Manifest response and independently judge its presentation.
@@ -421,37 +442,10 @@ pub fn validate_manifest_exchange(
             ManifestViolation::SerializedMessageLimit,
         ));
     }
-    let projected = project(response, "response")?;
-    require_bounded_json(
-        &projected,
-        MAX_EMBEDDED_JSON_DEPTH + 6,
-        limits.max_json_nodes,
-        MAX_RESPONSE_BYTES * 2,
-    )
-    .map_err(|error| {
-        ManifestValidationError::new("response", ManifestViolation::JsonBudget(error))
-    })?;
-    let operational: serde_json::Map<String, Value> = [
-        "providerInstanceId",
-        "endpointGeneration",
-        "manifestSchemaVersion",
-        "manifestRevision",
-        "manifest",
-        "sessionId",
-    ]
-    .into_iter()
-    .filter_map(|key| Some((key.to_owned(), projected.get(key)?.clone())))
-    .collect();
-    validate_structure(
-        &Value::Object(operational),
-        "getManifestResponse",
-        "response",
-    )?;
-
-    let manifest = &projected["manifest"];
-    let manifest_document = validate_manifest_value(manifest, limits)?;
+    let manifest = structure::response(response)?;
+    let (projected, manifest_document) = manifest_document(manifest, limits)?;
     let revision = manifest_revision(
-        manifest,
+        &projected,
         response.manifest_schema_version,
         &response.provider_instance_id,
     )?;
@@ -466,11 +460,10 @@ pub fn validate_manifest_exchange(
         response.manifest_schema_version,
         &response.manifest_revision,
     )?;
-    let presentation = judge_presentation(response, &projected, limits);
     Ok(ValidatedManifestExchange {
         manifest_key,
         manifest_document,
-        presentation,
+        presentation: judge_presentation(response, manifest, limits),
     })
 }
 
@@ -490,7 +483,7 @@ pub fn validate_manifest_key(
     if manifest_schema_version == 0 {
         return Err(reject(ManifestViolation::InvalidSchemaVersion));
     }
-    if !is_revision(manifest_revision) {
+    if !is_sha256_digest(manifest_revision) {
         return Err(reject(ManifestViolation::InvalidManifestRevision));
     }
     Ok(ManifestRevisionKey {
@@ -514,7 +507,7 @@ pub fn validate_presentation_key(
     let reject = |violation| ManifestValidationError::new("presentation", violation);
     let provider_instance_id = parse_canonical_uuid4(provider_instance_id)
         .map_err(|_| reject(ManifestViolation::InvalidProviderInstanceId))?;
-    if !is_revision(manifest_revision) {
+    if !is_sha256_digest(manifest_revision) {
         return Err(reject(ManifestViolation::InvalidManifestRevision));
     }
     if presentation_schema_version != PRESENTATION_SCHEMA_VERSION {
@@ -522,7 +515,7 @@ pub fn validate_presentation_key(
             ManifestViolation::UnsupportedPresentationSchemaVersion,
         ));
     }
-    if !is_revision(presentation_revision) {
+    if !is_sha256_digest(presentation_revision) {
         return Err(reject(ManifestViolation::InvalidPresentationRevision));
     }
     Ok(PresentationRevisionKey {
@@ -542,14 +535,6 @@ pub fn canonical_bytes(value: &Value) -> Result<Vec<u8>, ManifestValidationError
     canonicalize(value, MAX_CANONICAL_REVISION_PREIMAGE_BYTES, "manifest")
 }
 
-fn canonical_presentation_bytes(value: &Value) -> Result<Vec<u8>, ManifestValidationError> {
-    canonicalize(
-        value,
-        MAX_PRESENTATION_REVISION_PREIMAGE_BYTES,
-        "presentation",
-    )
-}
-
 fn canonicalize(
     value: &Value,
     maximum_bytes: usize,
@@ -566,28 +551,21 @@ fn canonicalize(
     })
 }
 
-fn validate_manifest_value(
-    manifest: &Value,
+/// Project a structurally valid manifest, check its embedded schemas and JSON
+/// budget, and return the projection with its canonical bytes.
+fn manifest_document(
+    manifest: &ProviderManifest,
     limits: &ManifestValidationLimits,
-) -> Result<Vec<u8>, ManifestValidationError> {
-    bounded_json(manifest, "manifest", MAX_EMBEDDED_JSON_DEPTH + 4, limits)?;
-    validate_structure(manifest, "providerManifest", "manifest")?;
-    validate_embedded_schemas(manifest, limits)?;
-    canonical_bytes(manifest)
-}
-
-fn validate_embedded_schemas(
-    manifest: &Value,
-    limits: &ManifestValidationLimits,
-) -> Result<(), ManifestValidationError> {
-    // The packaged schema has already established these shapes.
+) -> Result<(Value, Vec<u8>), ManifestValidationError> {
+    let projected = project(manifest, "manifest")?;
+    bounded_json(&projected, "manifest", MAX_EMBEDDED_JSON_DEPTH + 4, limits)?;
     validate_schema(
-        &manifest["configurationSchema"],
+        &projected["configurationSchema"],
         "manifest.configurationSchema",
         limits,
     )?;
     let declarations = |collection: &str| {
-        manifest[collection]
+        projected[collection]
             .as_object()
             .into_iter()
             .flat_map(serde_json::Map::values)
@@ -610,7 +588,8 @@ fn validate_embedded_schemas(
             limits,
         )?;
     }
-    Ok(())
+    let document = canonical_bytes(&projected)?;
+    Ok((projected, document))
 }
 
 fn manifest_revision(
@@ -618,11 +597,12 @@ fn manifest_revision(
     manifest_schema_version: u32,
     provider_instance_id: &str,
 ) -> Result<String, ManifestValidationError> {
-    validate_structure(
-        &json!(provider_instance_id),
-        "instanceId",
-        "providerInstanceId",
-    )?;
+    if parse_canonical_uuid4(provider_instance_id).is_err() {
+        return Err(ManifestValidationError::new(
+            "providerInstanceId",
+            ManifestViolation::Field(FieldRule::Format),
+        ));
+    }
     if manifest_schema_version == 0 {
         return Err(ManifestValidationError::new(
             "response",
@@ -642,44 +622,33 @@ fn presentation_revision(
     manifest_revision: &str,
     provider_instance_id: &str,
 ) -> Result<String, ManifestValidationError> {
-    validate_structure(
-        &json!(provider_instance_id),
-        "instanceId",
-        "providerInstanceId",
-    )?;
-    if !is_revision(manifest_revision) {
+    if parse_canonical_uuid4(provider_instance_id).is_err() {
+        return Err(ManifestValidationError::new(
+            "providerInstanceId",
+            ManifestViolation::Field(FieldRule::Format),
+        ));
+    }
+    if !is_sha256_digest(manifest_revision) {
         return Err(ManifestValidationError::new(
             "presentation",
             ManifestViolation::InvalidManifestRevision,
         ));
     }
-    let preimage = canonical_presentation_bytes(&json!({
-        "manifestRevision": manifest_revision,
-        "presentation": presentation,
-        "providerInstanceId": provider_instance_id,
-    }))?;
-    Ok(sha256_fingerprint(&preimage))
-}
-
-fn require_presentation_structure(
-    document: &Value,
-    limits: &ManifestValidationLimits,
-) -> Result<(), ManifestValidationError> {
-    require_bounded_json(
-        document,
-        MAX_EMBEDDED_JSON_DEPTH + 4,
-        limits.max_json_nodes,
+    let preimage = canonicalize(
+        &json!({
+            "manifestRevision": manifest_revision,
+            "presentation": presentation,
+            "providerInstanceId": provider_instance_id,
+        }),
         MAX_PRESENTATION_REVISION_PREIMAGE_BYTES,
-    )
-    .map_err(|error| {
-        ManifestValidationError::new("presentation", ManifestViolation::JsonBudget(error))
-    })?;
-    validate_structure(document, "providerPresentation", "presentation")
+        "presentation",
+    )?;
+    Ok(sha256_fingerprint(&preimage))
 }
 
 fn judge_presentation(
     response: &GetManifestResponse,
-    projected: &Value,
+    manifest: &ProviderManifest,
     limits: &ManifestValidationLimits,
 ) -> PresentationOutcome {
     let (Some(presentation), Some(revision)) = (
@@ -692,24 +661,16 @@ fn judge_presentation(
             PresentationOutcome::Invalid
         };
     };
-    if !is_revision(revision) || presentation.presentation_schema_version == 0 {
+    if !is_sha256_digest(revision) || presentation.presentation_schema_version == 0 {
         return PresentationOutcome::Invalid;
     }
     if presentation.presentation_schema_version != PRESENTATION_SCHEMA_VERSION {
         return PresentationOutcome::Unsupported;
     }
     let accepted = || -> Result<PresentationOutcome, ManifestValidationError> {
-        let manifest = response.manifest.as_ref().ok_or_else(|| {
-            ManifestValidationError::new(
-                "response",
-                ManifestViolation::Schema {
-                    keyword: "required".to_owned(),
-                },
-            )
-        })?;
         let document = validate_presentation_document(presentation, manifest, limits)?;
-        let expected = presentation_revision(
-            &projected["presentation"],
+        let expected = compute_presentation_revision(
+            presentation,
             &response.manifest_revision,
             &response.provider_instance_id,
         )?;
@@ -748,26 +709,4 @@ fn bounded_json(
 fn project(message: &impl Serialize, path: &str) -> Result<Value, ManifestValidationError> {
     serde_json::to_value(message)
         .map_err(|_| ManifestValidationError::new(path, ManifestViolation::NonInteroperableJson))
-}
-
-fn is_revision(value: &str) -> bool {
-    definitions()["revision"].is_valid(&json!(value))
-}
-
-fn definitions() -> &'static HashMap<String, SchemaValidator> {
-    static DEFINITIONS: OnceLock<HashMap<String, SchemaValidator>> = OnceLock::new();
-    DEFINITIONS.get_or_init(|| {
-        let document: Value =
-            serde_json::from_str(SCHEMA_DOCUMENT).expect("the packaged Manifest schema is JSON");
-        document["$defs"]
-            .as_object()
-            .expect("the packaged Manifest schema has definitions")
-            .keys()
-            .map(|name| {
-                let validator = SchemaValidator::compile(SCHEMA_DOCUMENT, name)
-                    .expect("every packaged Manifest definition compiles");
-                (name.clone(), validator)
-            })
-            .collect()
-    })
 }

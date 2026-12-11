@@ -14,4 +14,5 @@ mod protojson {
 pub mod contract;
 mod presentation;
 mod schema_inspection;
+mod structure;
 pub mod validation;

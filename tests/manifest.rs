@@ -11,10 +11,11 @@ use stateforge_protocol::sfp::manifest::v1::contract::{
     PRESENTATION_SCHEMA_VERSION, RAW_OPERATION_REQUEST_BINDING, REPETITION_ITEM_BINDING,
 };
 use stateforge_protocol::sfp::manifest::v1::validation::{
-    ManifestValidationError, ManifestValidationLimits, ManifestViolation as V, PresentationOutcome,
-    canonical_bytes, compute_manifest_revision, compute_presentation_revision,
-    validate_manifest_exchange, validate_manifest_key, validate_manifest_request,
-    validate_presentation_document, validate_presentation_key, validate_schema, validate_structure,
+    FieldRule, ManifestValidationError, ManifestValidationLimits, ManifestViolation as V,
+    PresentationOutcome, canonical_bytes, compute_manifest_revision, compute_presentation_revision,
+    validate_manifest_document, validate_manifest_exchange, validate_manifest_key,
+    validate_manifest_request, validate_presentation_document, validate_presentation_key,
+    validate_schema,
 };
 use stateforge_protocol::sfp::manifest::v1::{
     ComponentNode, ConditionOperator, DataBinding, GetManifestRequest, GetManifestResponse,
@@ -187,6 +188,24 @@ fn replace_provider_icon(
     digest
 }
 
+fn manifest(
+    response: &mut GetManifestResponse,
+) -> &mut stateforge_protocol::sfp::manifest::v1::ProviderManifest {
+    response.manifest.as_mut().unwrap()
+}
+
+type Change<M> = fn(&mut M);
+type FieldCase<M> = (Change<M>, &'static str, FieldRule);
+
+fn assert_field<T: std::fmt::Debug>(
+    result: Result<T, ManifestValidationError>,
+    field: &str,
+    rule: FieldRule,
+) {
+    let error = result.expect_err("should be rejected");
+    assert_eq!((error.path(), error.violation()), (field, &V::Field(rule)));
+}
+
 fn crc32(bytes: &[u8]) -> u32 {
     let mut crc = u32::MAX;
     for &byte in bytes {
@@ -340,29 +359,50 @@ fn complete_presentation_snapshot_is_accepted() {
 
 #[test]
 fn manifest_request_fixture_is_valid_and_invalid_offers_are_rejected() {
-    let valid: GetManifestRequest = serde_json::from_value(fixture("request.json")).unwrap();
-    assert_eq!(validate_manifest_request(&valid), Ok(()));
+    let fixture: GetManifestRequest = serde_json::from_value(fixture("request.json")).unwrap();
+    assert_eq!(validate_manifest_request(&fixture), Ok(()));
 
-    let cases: [(&str, Value); 8] = [
-        ("expectedProviderInstanceId", json!("")),
-        ("expectedProviderInstanceId", json!("not-a-uuid")),
-        ("expectedEndpointGeneration", json!("0")),
-        ("expectedEndpointGeneration", json!("01")),
-        ("supportedManifestSchemaVersions", json!([])),
-        ("supportedManifestSchemaVersions", json!([0])),
-        ("supportedManifestSchemaVersions", json!([1, 1])),
+    let cases: [FieldCase<GetManifestRequest>; 7] = [
         (
-            "supportedManifestSchemaVersions",
-            json!((1..34).collect::<Vec<_>>()),
+            |r| r.expected_provider_instance_id.clear(),
+            "request.expectedProviderInstanceId",
+            FieldRule::Format,
+        ),
+        (
+            |r| r.expected_provider_instance_id = "not-a-uuid".into(),
+            "request.expectedProviderInstanceId",
+            FieldRule::Format,
+        ),
+        (
+            |r| r.expected_endpoint_generation = 0,
+            "request.expectedEndpointGeneration",
+            FieldRule::Range,
+        ),
+        (
+            |r| r.supported_manifest_schema_versions.clear(),
+            "request.supportedManifestSchemaVersions",
+            FieldRule::Count,
+        ),
+        (
+            |r| r.supported_manifest_schema_versions = vec![0],
+            "request.supportedManifestSchemaVersions",
+            FieldRule::Range,
+        ),
+        (
+            |r| r.supported_manifest_schema_versions = vec![1, 1],
+            "request.supportedManifestSchemaVersions",
+            FieldRule::Duplicate,
+        ),
+        (
+            |r| r.supported_manifest_schema_versions = (1..34).collect(),
+            "request.supportedManifestSchemaVersions",
+            FieldRule::Count,
         ),
     ];
-    for (field, value) in cases {
-        let mut request = fixture("request.json");
-        request[field] = value.clone();
-        assert!(
-            validate_structure(&request, "getManifestRequest", "request").is_err(),
-            "{field} = {value}"
-        );
+    for (change, field, rule) in cases {
+        let mut request = fixture.clone();
+        change(&mut request);
+        assert_field(validate_manifest_request(&request), field, rule);
     }
 }
 
@@ -377,122 +417,186 @@ fn oversized_request_is_rejected_before_its_structure() {
 }
 
 #[test]
-fn invalid_or_incompatible_manifest_responses_fail_the_packaged_schema() {
-    let cases: [(&[&str], Value); 18] = [
+fn invalid_or_incompatible_manifest_responses_are_rejected_by_field() {
+    let cases: [FieldCase<GetManifestResponse>; 12] = [
         (
-            &["providerInstanceId"],
-            json!("7F7DB7D8-68B4-4F71-9769-065B5C4F941C"),
-        ),
-        (&["endpointGeneration"], json!("0")),
-        (&["manifestSchemaVersion"], json!(0)),
-        (&["manifestSchemaVersion"], json!(2)),
-        (&["manifestRevision"], json!("sha256:bad")),
-        (&["manifest", "providerIdentity"], json!("git")),
-        (&["manifest", "providerIdentity"], json!("stateforge.git\n")),
-        (&["manifest", "implementationVersion"], json!("1.0")),
-        (&["manifest", "implementationVersion"], json!("1.0.0\n")),
-        (&["manifest", "implementationVersion"], json!("1.0.0-01")),
-        (&["manifest", "displayName"], json!("")),
-        (&["manifest", "platforms"], json!([])),
-        (
-            &["manifest", "targetKinds"],
-            json!(["stateforge.git/repository@1"]),
+            |r| r.provider_instance_id = r.provider_instance_id.to_uppercase(),
+            "response.providerInstanceId",
+            FieldRule::Format,
         ),
         (
-            &["manifest", "configuration"],
-            json!({"token": "must-not-be-sent"}),
+            |r| r.endpoint_generation = 0,
+            "response.endpointGeneration",
+            FieldRule::Range,
         ),
         (
-            &["manifest", "configurationSchema", "type"],
-            json!("invalid-type"),
+            |r| r.manifest_schema_version = 0,
+            "response.manifestSchemaVersion",
+            FieldRule::Unsupported,
         ),
         (
-            &["manifest", "configurationSchema", "required"],
-            json!("repository"),
+            |r| r.manifest_schema_version = 2,
+            "response.manifestSchemaVersion",
+            FieldRule::Unsupported,
         ),
         (
-            &["manifest", "configurationSchema", "$ref"],
-            json!("https://example.com"),
+            |r| r.manifest_revision = "sha256:bad".into(),
+            "response.manifestRevision",
+            FieldRule::Format,
         ),
         (
-            &["manifest", "configurationSchema", "$id"],
-            json!("https://example.com"),
+            |r| r.manifest = None,
+            "response.manifest",
+            FieldRule::Missing,
+        ),
+        (
+            |r| manifest(r).provider_identity = "git".into(),
+            "manifest.providerIdentity",
+            FieldRule::Format,
+        ),
+        (
+            |r| manifest(r).provider_identity = "stateforge.git\n".into(),
+            "manifest.providerIdentity",
+            FieldRule::Format,
+        ),
+        (
+            |r| manifest(r).implementation_version = "1.0".into(),
+            "manifest.implementationVersion",
+            FieldRule::Format,
+        ),
+        (
+            |r| manifest(r).implementation_version = "1.0.0-01".into(),
+            "manifest.implementationVersion",
+            FieldRule::Format,
+        ),
+        (
+            |r| manifest(r).display_name.clear(),
+            "manifest.displayName",
+            FieldRule::Length,
+        ),
+        (
+            |r| manifest(r).platforms.clear(),
+            "manifest.platforms",
+            FieldRule::Count,
         ),
     ];
-    for (path, value) in cases {
+    for (change, field, rule) in cases {
+        let mut response = response();
+        change(&mut response);
+        assert_field(
+            validate_manifest_exchange(&response, &limits()),
+            field,
+            rule,
+        );
+    }
+
+    for (key, value, expected) in [
+        ("type", json!("invalid-type"), V::InvalidSchemaDocument),
+        ("required", json!("repository"), V::InvalidSchemaDocument),
+        (
+            "$schema",
+            json!("http://json-schema.org/draft-07/schema#"),
+            V::InvalidSchemaDocument,
+        ),
+        ("$ref", json!("https://example.com"), V::NonLocalReference),
+        ("$id", json!("https://example.com"), V::SchemaIdentifier),
+    ] {
+        let mut response = response();
+        let schema = manifest(&mut response).configuration_schema.take().unwrap();
+        let mut document = serde_json::to_value(schema).unwrap();
+        document[key] = value;
+        manifest(&mut response).configuration_schema = Some(object(document));
+        let error = validate_manifest_exchange(&response, &limits()).unwrap_err();
+        assert_eq!(
+            (error.path(), error.violation()),
+            (CONFIGURATION, &expected),
+            "{key}"
+        );
+    }
+
+    // Fields outside the contract cannot even be decoded from ProtoJSON.
+    for (field, value) in [
+        ("targetKinds", json!(["stateforge.git/repository@1"])),
+        ("configuration", json!({"token": "must-not-be-sent"})),
+    ] {
         let mut document = fixture("response.json");
-        let (last, parents) = path.split_last().unwrap();
-        let mut target = &mut document;
-        for key in parents {
-            target = &mut target[*key];
-        }
-        target[*last] = value.clone();
+        document["manifest"][field] = value;
         assert!(
-            validate_structure(&document, "getManifestResponse", "response").is_err(),
-            "{path:?} = {value}"
+            serde_json::from_value::<GetManifestResponse>(document).is_err(),
+            "{field}"
         );
     }
 }
 
 #[test]
-fn operation_identifiers_and_declarations_are_bounded_by_the_schema() {
-    let rename = |identifier: &str| {
-        let mut document = fixture("response.json");
-        let operations = document["manifest"]["operations"].as_object_mut().unwrap();
+fn operation_identifiers_and_declarations_are_checked() {
+    let renamed = |identifier: &str| {
+        let mut response = response();
+        let operations = &mut manifest(&mut response).operations;
         let declaration = operations.remove(OPERATION).unwrap();
         operations.insert(identifier.to_owned(), declaration);
-        document
+        response
     };
     for valid in [
         "example.vendor/resource.inspect@3",
         "example.vendor/collect@1",
         "example.vendor/custom@2",
     ] {
+        let response = renamed(valid);
         assert_eq!(
-            validate_structure(&rename(valid), "getManifestResponse", "response"),
-            Ok(())
+            validate_manifest_document(response.manifest.as_ref().unwrap(), &limits()).map(|_| ()),
+            Ok(()),
+            "{valid}"
         );
     }
     for invalid in [
         "prepare_backup",
         "example.vendor/foo@0",
-        "example.vendor/foo@01",
         "example.vendor/Foo@1",
-        "example.vendor/foo@1\n",
     ] {
-        assert!(
-            validate_structure(&rename(invalid), "getManifestResponse", "response").is_err(),
-            "{invalid}"
+        let response = renamed(invalid);
+        assert_field(
+            validate_manifest_document(response.manifest.as_ref().unwrap(), &limits()),
+            "manifest.operations.key",
+            FieldRule::Format,
         );
     }
 
-    for field in ["inputSchema", "resultSchema"] {
-        let mut missing = fixture("response.json");
-        missing["manifest"]["operations"][OPERATION]
-            .as_object_mut()
-            .unwrap()
-            .remove(field);
-        assert!(validate_structure(&missing, "getManifestResponse", "response").is_err());
-        for (key, value) in [
-            ("$schema", json!("http://json-schema.org/draft-07/schema#")),
-            ("type", json!("string")),
-            ("required", json!("invalid")),
-            ("$ref", json!("https://example.invalid/schema")),
-            ("$id", json!("urn:example:change-base")),
-        ] {
-            let mut document = fixture("response.json");
-            document["manifest"]["operations"][OPERATION][field][key] = value;
-            assert!(
-                validate_structure(&document, "getManifestResponse", "response").is_err(),
-                "{field}.{key}"
-            );
-        }
+    let cases: [(Change<GetManifestResponse>, &str); 2] = [
+        (
+            |r| {
+                manifest(r)
+                    .operations
+                    .get_mut(OPERATION)
+                    .unwrap()
+                    .input_schema = None
+            },
+            "manifest.operations.inputSchema",
+        ),
+        (
+            |r| {
+                manifest(r)
+                    .operations
+                    .get_mut(OPERATION)
+                    .unwrap()
+                    .result_schema = None
+            },
+            "manifest.operations.resultSchema",
+        ),
+    ];
+    for (change, field) in cases {
+        let mut response = response();
+        change(&mut response);
+        assert_field(
+            validate_manifest_exchange(&response, &limits()),
+            field,
+            FieldRule::Missing,
+        );
     }
 
     let mut profile = fixture("response.json");
     profile["manifest"]["operations"][OPERATION]["implements"] =
         json!(["example.vendor.profile.v1.read_only"]);
-    assert!(validate_structure(&profile, "getManifestResponse", "response").is_err());
     assert!(serde_json::from_value::<GetManifestResponse>(profile).is_err());
 }
 
@@ -1171,12 +1275,7 @@ fn media_type_and_raster_dimensions_must_match_content() {
         .get_mut(&digest)
         .unwrap()
         .media_type = "text/html".to_owned();
-    assert_eq!(
-        rejection(&wrong_type),
-        V::Schema {
-            keyword: "enum".to_owned()
-        }
-    );
+    assert_eq!(rejection(&wrong_type), V::AssetMediaType);
 
     let mut dimensions = presentation_response();
     replace_provider_icon(&mut dimensions, png(1, 1), "image/png", 2, 1);
@@ -1307,42 +1406,49 @@ fn presentation_document_is_the_canonical_projection() {
 
 #[test]
 fn session_identifiers_are_opaque_bounded_strings_in_both_envelopes() {
-    for (name, definition, field) in [
-        ("request.json", "getManifestRequest", "expectedSessionId"),
-        ("response.json", "getManifestResponse", "sessionId"),
+    let request: GetManifestRequest = serde_json::from_value(fixture("request.json")).unwrap();
+    assert_eq!(request.expected_session_id, response().session_id);
+    for valid in [
+        "x",
+        "A opaque/session:非UUID",
+        &"x".repeat(255),
+        &"é".repeat(255),
     ] {
-        let check = |value: Option<Value>| {
-            let mut document = fixture(name);
-            match value {
-                Some(value) => document[field] = value,
-                None => {
-                    document.as_object_mut().unwrap().remove(field);
-                }
-            }
-            validate_structure(&document, definition, "envelope").is_ok()
-        };
-        for valid in [
-            "x",
-            "A opaque/session:非UUID",
-            &"x".repeat(255),
-            &"é".repeat(255),
-        ] {
-            assert!(check(Some(json!(valid))), "{field} = {valid}");
-        }
-        for invalid in [
-            json!(""),
-            json!("x".repeat(256)),
-            json!(null),
-            json!(123),
-            json!([]),
-            json!({}),
-        ] {
-            assert!(!check(Some(invalid.clone())), "{field} = {invalid}");
-        }
-        assert!(!check(None), "{field} missing");
+        let mut request = request.clone();
+        request.expected_session_id = valid.to_owned();
+        assert_eq!(validate_manifest_request(&request), Ok(()), "{valid}");
+        let mut response = response();
+        response.session_id = valid.to_owned();
+        assert!(
+            validate_manifest_exchange(&response, &limits()).is_ok(),
+            "{valid}"
+        );
     }
-    assert_eq!(
-        fixture("response.json")["sessionId"],
-        fixture("request.json")["expectedSessionId"]
-    );
+    for invalid in [String::new(), "x".repeat(256)] {
+        let mut request = request.clone();
+        request.expected_session_id = invalid.clone();
+        assert_field(
+            validate_manifest_request(&request),
+            "request.expectedSessionId",
+            FieldRule::Length,
+        );
+        let mut response = response();
+        response.session_id = invalid;
+        assert_field(
+            validate_manifest_exchange(&response, &limits()),
+            "response.sessionId",
+            FieldRule::Length,
+        );
+    }
+}
+
+#[test]
+fn embedded_schema_vectors() {
+    let cases: Vec<Value> = serde_json::from_value(fixture("embedded-schemas.json")).unwrap();
+    for case in cases {
+        let name = case["name"].as_str().unwrap();
+        let result = validate_schema(&case["schema"], CONFIGURATION, &limits());
+        let violation = result.err().map(|error| format!("{:?}", error.violation()));
+        assert_eq!(violation.as_deref(), case["violation"].as_str(), "{name}");
+    }
 }

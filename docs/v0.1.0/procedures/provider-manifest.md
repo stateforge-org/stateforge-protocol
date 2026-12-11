@@ -74,7 +74,6 @@ an Agent implementation, or conformance tooling.
 | [`manifest.proto`](../../../proto/stateforge_protocol/sfp/manifest/v1/manifest.proto) | Owns messages, field numbers, and the unary `ManifestService.GetManifest` RPC. |
 | [`contract.rs`](../../../src/sfp/manifest/v1/contract.rs) | Owns the limits for declarations, presentation overlays, assets, schemas, and revisions. |
 | [`validation.rs`](../../../src/sfp/manifest/v1/validation.rs) | Owns complete exchange validation, independent manifest and presentation acceptance, embedded-schema inspection, canonical revisions, and cache keys. |
-| [`manifest.schema.json`](../../../schemas/stateforge_protocol/sfp/manifest/v1/manifest.schema.json) | Defines the request and response ProtoJSON projections and manifest schema-1 structure. |
 
 ### Rust API surface
 
@@ -393,8 +392,8 @@ that follow it.
 flowchart TB
     Bytes["Protobuf bytes"] --> Limit{"Within the procedure<br/>message limit?"}
     Limit -->|No| Reject["Reject before decoding"]
-    Limit -->|Yes| Decode["Decode protobuf and<br/>build complete ProtoJSON"]
-    Decode --> Document["Validate the packaged<br/>document schema"]
+    Limit -->|Yes| Decode["Decode protobuf"]
+    Decode --> Document["Validate message<br/>structure"]
     Document --> Embedded["Validate embedded<br/>Draft 2020-12 schemas"]
     Embedded --> Semantic["Validate session fences,<br/>declaration semantics, and revision"]
     Semantic --> Accept["Operational manifest accepted"]
@@ -409,7 +408,7 @@ flowchart TB
 | --- | --- |
 | Message limits | Is the serialized request or response within its procedure bound? |
 | Protobuf decoding | Do the fields have the declared wire types? |
-| Packaged document schema | Is the complete request or response structurally valid? |
+| Message structure | Are required fields present and identifiers, versions, digests, counts, and lengths valid? |
 | Embedded-schema validation | Are operation, result, configuration, and trigger schemas safe Draft 2020-12 documents? |
 | Semantic validation | Do identities, session fences, declaration rules, and the deterministic revision agree? |
 | Presentation validation | Do optional views refer only to declared capabilities and schema fields, use compatible preferences, carry safe assets, and match their independent revision? |
@@ -420,36 +419,27 @@ flowchart TB
 > contract. Generated protobuf bindings do not call the public validators
 > automatically.
 
-### Build the ProtoJSON projection
+### The ProtoJSON projection
 
-The packaged
-`stateforge_protocol/sfp/manifest/v1/manifest.schema.json` validates ProtoJSON,
-not protobuf bytes.
-
-| Message | Packaged definition |
-| --- | --- |
-| `GetManifestRequest` | `$defs.getManifestRequest` |
-| `GetManifestResponse` | `$defs.getManifestResponse` |
-
-Use lowerCamelCase field names and emit every scalar, repeated-field, and map
-default that has no presence. The crate's generated serde implementations
-produce exactly this projection:
+Messages are validated as typed protobuf values. ProtoJSON is used where the
+contract is JSON: the embedded JSON Schemas, and the preimages from which
+revisions are computed. The projection uses lowerCamelCase field names and
+emits every scalar, repeated-field, and map default that has no presence; the
+crate's generated serde implementations produce exactly this projection:
 
 ```rust
 let projection = serde_json::to_value(&message)?;
 ```
 
-Present message fields remain present, and absent required messages are
-invalid. Do not use a serializer's default field-omission behavior for either
-validation or revision calculation.
+Do not use a serializer's default field-omission behavior when computing a
+revision.
 
 ### Validation ownership
 
 | Layer | Owns |
 | --- | --- |
 | `manifest.proto` | Field names, numbers, wire types, messages, and service shape. |
-| `manifest.schema.json` | Required fields, identifier syntax, uniqueness, counts, and nested structural constraints. |
-| `validation` module | Embedded-schema and presentation semantics, bounded canonicalization, independent revision calculation, and cache-key validation. |
+| `validation` module | Required fields, identifier syntax, uniqueness, counts, nested structure, embedded-schema and presentation semantics, bounded canonicalization, independent revision calculation, and cache-key validation. |
 | Provider and Agent runtimes | Live-session lookup, declaration construction, request correlation, cache storage, and admission decisions. |
 
 The protocol crate exposes validation functions; callers invoke them
@@ -639,8 +629,9 @@ presentation snapshot while binding it to that accepted manifest revision.
 Session ID and endpoint generation are not part of either preimage. Consumers
 must validate each snapshot before caching it.
 
-This package defines wire messages, validation schemas, and conformance
-vectors, not Provider session storage or an Agent client. The portable
+This crate defines wire messages, validation, and conformance vectors, not
+Provider session storage or an Agent client. The portable
 `tests/fixtures/manifest/request.json`, `response.json`,
-`presentation-response.json`, and `session-binding.json` fixtures exercise the
-schema, presentation overlay, and session binding.
+`presentation-response.json`, `embedded-schemas.json`, and
+`session-binding.json` fixtures exercise message validation, embedded schemas,
+the presentation overlay, and session binding.

@@ -144,7 +144,6 @@ compatibility boundary:
 | --- | --- |
 | Buf lint, format, and `FILE` compatibility | Protobuf source structure and serialized API compatibility |
 | Rust contract tests | Semantic validation, limits, errors, canonicalization, and state rules, run against the shared fixtures |
-| Schema mirror tests | Limits restated by the normative JSON Schemas match the Rust contract constants |
 | Minimum Rust version build | Downstream crates on the supported toolchain can build the package |
 
 ## Related references

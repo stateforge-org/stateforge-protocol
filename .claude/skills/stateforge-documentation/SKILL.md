@@ -26,7 +26,7 @@ Before editing a procedure page, inspect the current version of:
 
 - the procedure's protobuf or filesystem schema;
 - its `sfp::<procedure>::v1` module: `contract` constants and validation;
-- the normative JSON Schemas under `schemas/`;
+- any JSON Schema under `schemas/` for a non-protobuf document;
 - focused Rust tests, shared fixtures, and established error mappings; and
 - the preceding and following procedures in the SFP lifecycle.
 
@@ -97,7 +97,7 @@ responsibility:
 | `.proto` | Messages, field numbers, services, and RPC methods. |
 | `contract` module | Limits, identifiers, and stable procedure constants. |
 | Validation module | Context-independent semantic validation. |
-| Schema under `schemas/` | Machine-readable document or ProtoJSON shape. |
+| Schema under `schemas/` | Machine-readable shape of a non-protobuf JSON document. |
 
 Make these boundaries explicit:
 

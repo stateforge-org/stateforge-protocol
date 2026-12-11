@@ -1,5 +1,8 @@
 //! Inspect embedded Manifest JSON Schemas without retrieving anything.
 //!
+//! Schemas may not declare `$id` and may reference only fragments of
+//! themselves.
+//!
 //! Every object subschema becomes a node identified by its JSON pointer. The
 //! graph records which nodes describe the same instance (applicators and
 //! references) and which describe nested instances, so `writeOnly` secrecy
@@ -83,6 +86,9 @@ fn collect(document: &Value, maximum_nodes: usize) -> Result<SchemaGraph<'_>, Ma
         {
             return Err(ManifestViolation::UnsupportedSchemaDialect);
         }
+        if node.contains_key("$id") {
+            return Err(ManifestViolation::SchemaIdentifier);
+        }
         let key = graph.nodes.len();
         if key >= maximum_nodes {
             return Err(ManifestViolation::SchemaNodeLimit);
@@ -159,7 +165,7 @@ fn resolve(
 ) -> Result<Option<usize>, ManifestViolation> {
     let fragment = reference
         .strip_prefix('#')
-        .ok_or(ManifestViolation::UnresolvedLocalReference)?;
+        .ok_or(ManifestViolation::NonLocalReference)?;
     if fragment.is_empty() || fragment.starts_with('/') {
         let pointer =
             percent_decode(fragment).ok_or(ManifestViolation::UnresolvedLocalReference)?;

@@ -30,10 +30,14 @@ Use the source appropriate to each contract:
 - `.proto` files are authoritative for protobuf messages and services. Rust
   types are generated from them at build time; never check in or hand-edit
   generated code.
-- The JSON Schemas under `schemas/` are normative for the JSON shapes they
-  describe. Rust validates against them; it does not restate them as
-  independent rules. Limits a schema restates must match the Rust contract
-  constants, enforced by a test.
+- Validate protobuf messages as typed values in the procedure's validation
+  module, with errors that name the field and rule. Do not project a message
+  to JSON to validate it against a JSON Schema; that would make a second
+  structural authority beside `.proto`.
+- Use ProtoJSON only where the contract is JSON: fingerprint and revision
+  preimages (RFC 8785) and content that is JSON by nature, such as embedded
+  JSON Schemas and payloads. Keep a JSON Schema file under `schemas/` only for
+  a document that is not a protobuf message, such as the endpoint descriptor.
 - Keep shared conformance vectors under `tests/fixtures/` language-neutral and
   run them against the Rust implementation.
 

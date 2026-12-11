@@ -58,9 +58,10 @@ conditions, not permission to implement additional milestones.
 
 ## Repository boundary
 
-This repository contains the authoritative Protocol Buffer sources, the
-normative JSON Schemas, and the `stateforge-protocol` Rust crate that
-implements the contract. It ships no Python package; Python consumers stay on
+This repository contains the authoritative Protocol Buffer sources and the
+`stateforge-protocol` Rust crate that implements the contract. Messages are
+validated as typed values in Rust; JSON Schemas remain only for documents that
+are JSON rather than protobuf. It ships no Python package; Python consumers stay on
 an earlier Protocol revision until they are migrated. It contains no Agent
 client behavior, Provider server runtime, third-party integration,
 BackupEngine, or Control Plane logic.
