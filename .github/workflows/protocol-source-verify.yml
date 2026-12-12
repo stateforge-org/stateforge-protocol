@@ -55,6 +55,29 @@ jobs:
           cargo test --doc --locked
           cargo doc --no-deps --locked
 
+      - name: Build an independent consumer crate
+        shell: bash
+        run: |
+          set -euo pipefail
+          consumer="$RUNNER_TEMP/protocol-consumer"
+          cargo new --quiet --vcs none "$consumer"
+          printf "stateforge-protocol = { path = '%s' }\n" "$GITHUB_WORKSPACE" >> "$consumer/Cargo.toml"
+          cat > "$consumer/src/main.rs" <<'RUST'
+          use stateforge_protocol::sfp::endpoint_discovery::v1::descriptor::{
+              EndpointDescriptor, parse_descriptor, socket_filename,
+          };
+          use stateforge_protocol::uuid::Uuid;
+
+          fn main() {
+              let id = Uuid::parse_str("7f7db7d8-68b4-4f71-9769-065b5c4f941c").unwrap();
+              let path = format!("/run/sfp/{}", socket_filename(&id, 1).unwrap());
+              let descriptor = EndpointDescriptor::new(id, 1, path).unwrap();
+              let bytes = descriptor.to_json_bytes().unwrap();
+              assert_eq!(parse_descriptor(&bytes).unwrap(), descriptor);
+          }
+          RUST
+          cargo run --quiet --manifest-path "$consumer/Cargo.toml"
+
   verify:
     name: Validate contracts and CI metadata
     runs-on: ubuntu-24.04
