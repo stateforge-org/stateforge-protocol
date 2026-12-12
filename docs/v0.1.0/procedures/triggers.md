@@ -15,7 +15,7 @@ The example uses a systemd Provider observing `nginx.service`. It shows which
 component owns the relevant state at each step and the exact point where
 durable delivery responsibility moves from the Provider to the Agent.
 
-## Interactive walkthrough
+## Sequence diagram
 
 > **Trigger publication sequence**
 >
@@ -68,49 +68,34 @@ selected receive window, and interprets acknowledgement outcomes. A Provider
 integration supplies the normalized event payload described by its manifest;
 it should not reimplement stream framing or acknowledgement correlation.
 
-The `stateforge-protocol` package supplies the wire types, stable constants,
-schema, and context-independent validators. It does not open the stream,
+The `stateforge-protocol` crate supplies the wire types, stable constants, and
+context-independent validators. It does not open the stream,
 persist publications, evaluate policy, or decide how either runtime schedules
 retries.
 
-## Using the Python contract
-
-Install the generated contracts and gRPC runtime:
-
-```console
-python -m pip install stateforge-protocol grpcio
-```
+## Using the Rust contract
 
 ### Contract sources
 
 | Source | Responsibility |
 | --- | --- |
-| [`trigger_publication.proto`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/proto/stateforge_protocol/sfp/trigger_publication/v1/trigger_publication.proto) | Defines the bidirectional service, stream envelopes, publication, acknowledgement, rejection, and enum wire values. |
-| [`contract.py`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/trigger_publication/v1/contract.py) | Owns the canonical service identity and every procedure-specific message, payload, identifier, retry, and flow-control limit. |
-| [`validation.py`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/trigger_publication/v1/validation.py) | Validates messages and opening exchanges, correlates acknowledgements, and computes canonical publication content and fingerprints. |
-| [`trigger_publication.schema.json`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/trigger_publication/v1/trigger_publication.schema.json) | Defines the complete lowerCamelCase ProtoJSON projection used for structural validation and conformance tooling. |
+| [`trigger_publication.proto`](../../../proto/stateforge_protocol/sfp/trigger_publication/v1/trigger_publication.proto) | Defines the bidirectional service, stream envelopes, publication, acknowledgement, rejection, and enum wire values. |
+| [`contract.rs`](../../../src/sfp/trigger_publication/v1/contract.rs) | Owns every procedure-specific message, payload, identifier, retry, and flow-control limit. |
+| [`validation.rs`](../../../src/sfp/trigger_publication/v1/validation.rs) | Validates messages and opening exchanges, correlates acknowledgements, and computes canonical publication content and fingerprints. |
+| [`declared_schema.rs`](../../../src/sfp/declared_schema.rs) | Validates a payload against the trigger's schema from the accepted manifest. |
 
-### Python API surface
+### Rust API surface
 
-| Purpose | Python API |
+All paths are under `stateforge_protocol::sfp`.
+
+| Purpose | Rust API |
 | --- | --- |
-| Messages and enums | `trigger_publication_pb2` |
-| Asynchronous client stub | `trigger_publication_pb2_grpc.TriggerPublicationServiceStub` constructed with a `grpc.aio.Channel` |
-| Server interface | `trigger_publication_pb2_grpc.TriggerPublicationServiceServicer` |
-| Server registration | `trigger_publication_pb2_grpc.add_TriggerPublicationServiceServicer_to_server` |
-| Service identity and limits | `stateforge_protocol.sfp.trigger_publication.v1.contract` |
-| Context-independent validation and fingerprints | `stateforge_protocol.sfp.trigger_publication.v1.validation` |
-
-Import the public contract through the versioned package:
-
-```python
-from stateforge_protocol.sfp.trigger_publication.v1 import (
-    contract,
-    trigger_publication_pb2,
-    trigger_publication_pb2_grpc,
-    validation,
-)
-```
+| Messages and enums | `trigger_publication::v1::{StreamTriggersRequest, StreamTriggersResponse, TriggerPublication, ...}` |
+| gRPC client | `trigger_publication::v1::trigger_publication_service_client::TriggerPublicationServiceClient` |
+| gRPC server trait and wrapper | `trigger_publication::v1::trigger_publication_service_server::{TriggerPublicationService, TriggerPublicationServiceServer}` |
+| Limits | `trigger_publication::v1::contract` |
+| Validation and fingerprints | `trigger_publication::v1::validation` |
+| Payload against the declared schema | `declared_schema::DeclaredSchema` |
 
 Use the validator that matches the boundary being processed:
 
@@ -122,9 +107,9 @@ Use the validator that matches the boundary being processed:
 | Publication / acknowledgement pair | `validate_publication_acknowledgement` |
 | Duplicate-content comparison | `canonical_publication_content` or `compute_publication_content_fingerprint` |
 
-Generated protobuf classes enforce wire types, not the complete StateForge
-contract. Both peers must enforce the byte limits from `contract.py`, call the
-public validators, and then apply the live stream, session, manifest, and
+Generated protobuf types enforce wire types, not the complete StateForge
+contract. The envelope validators enforce the byte limits; peers call the
+validators, and then apply the live stream, session, manifest, and
 persistence checks owned by their runtime.
 
 ## Stream directions and opening handshake

@@ -13,7 +13,7 @@ unknown operation identity remains unknown.
 This example follows a database-maintenance operation from its first retained
 snapshot to a validated terminal result.
 
-## Interactive walkthrough
+## Sequence diagram
 
 Choose a scenario to examine successful execution, late attachment, reconnect
 gaps, failure, cancellation races, transport loss, and bounded backpressure.

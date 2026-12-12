@@ -16,7 +16,7 @@ The Provider publishes one generation-specific endpoint. The Agent trusts it
 only after the descriptor and Unix socket pass their separate validation
 boundaries.
 
-## Interactive walkthrough
+## Sequence diagram
 
 > **Endpoint discovery sequence**
 >

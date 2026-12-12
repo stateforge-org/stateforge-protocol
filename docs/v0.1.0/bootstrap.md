@@ -15,7 +15,7 @@ The Agent begins with an expected endpoint identity from discovery. Bootstrap
 turns that expectation and a provisional channel into one negotiated, fenced
 session.
 
-## Interactive walkthrough
+## Sequence diagram
 
 > **Bootstrap sequence**
 >

@@ -16,7 +16,7 @@ Provider-wide Health is one input to availability. The Agent admits new work
 only while the current Watch reports `SERVING` and every other session
 prerequisite remains valid.
 
-## Interactive walkthrough
+## Sequence diagram
 
 > **Health and availability sequence**
 >

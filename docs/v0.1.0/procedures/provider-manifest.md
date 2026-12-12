@@ -15,7 +15,7 @@ schemas, and deterministic revision before the manifest becomes usable.
 One request captures the Provider's complete declaration as an immutable,
 revisioned snapshot. The Agent accepts or rejects that snapshot as a whole.
 
-## Interactive walkthrough
+## Sequence diagram
 
 > **Provider Manifest sequence**
 >

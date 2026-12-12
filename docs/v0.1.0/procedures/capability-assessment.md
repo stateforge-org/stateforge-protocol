@@ -16,7 +16,7 @@ The Agent asks about manifest-declared operations. The Provider evaluates their
 declared requirement checks against the current target and returns a bounded,
 point-in-time evidence snapshot.
 
-## Interactive walkthrough
+## Sequence diagram
 
 > **Capability assessment sequence**
 >
@@ -123,65 +123,48 @@ When multiple checks differ, StateForge Provider Python applies this
 precedence: **incompatible → unknown → unsatisfied → satisfied**. Explanations
 must be bounded, sanitized, and safe to return to the Agent.
 
-## Using the Python wire contract
-
-Install the generated Protocol package:
-
-```console
-python -m pip install stateforge-protocol
-```
+## Using the Rust contract
 
 ### Contract sources
 
 | Source | Responsibility |
 | --- | --- |
-| [`capability_assessment.proto`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/proto/stateforge_protocol/sfp/capability_assessment/v1/capability_assessment.proto) | Owns messages, enums, field numbers, the service, and `AssessCapabilities`. |
-| [`capability_assessment.schema.json`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/capability_assessment/v1/capability_assessment.schema.json) | Validates the complete ProtoJSON request and response shapes, field bounds, and finding-state invariants. |
-| [`contract.py`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/capability_assessment/v1/contract.py) | Exposes the canonical service identity, message limits, assessment bounds, and reusable reason codes. |
-| [`validation.py`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/capability_assessment/v1/validation.py) | Validates requests, responses, request/response correlation, uniqueness, and complete ordered finding coverage. |
-| Generated `capability_assessment_pb2` and `capability_assessment_pb2_grpc` | Supply Python messages, enums, client stubs, server interfaces, and registration helpers. |
+| [`capability_assessment.proto`](../../../proto/stateforge_protocol/sfp/capability_assessment/v1/capability_assessment.proto) | Owns messages, enums, field numbers, the service, and `AssessCapabilities`. |
+| [`contract.rs`](../../../src/sfp/capability_assessment/v1/contract.rs) | Exposes message limits, assessment bounds, and reusable reason codes. |
+| [`validation.rs`](../../../src/sfp/capability_assessment/v1/validation.rs) | Validates request and response fields, finding-state invariants, uniqueness, request/response correlation, and complete ordered finding coverage. |
 
-Generated protobuf classes enforce wire types. They do **not** enforce the
-complete StateForge semantic contract. Independent implementations must call
-the public Protocol validators before trusting decoded messages.
+Generated protobuf types enforce wire types. They do **not** enforce the
+complete StateForge semantic contract. Implementations must call the
+validators before trusting decoded messages.
 
-### Python API surface
+### Rust API surface
 
-| Purpose | Python API |
+All paths are under `stateforge_protocol::sfp::capability_assessment::v1`.
+
+| Purpose | Rust API |
 | --- | --- |
-| Request and response messages | `capability_assessment_pb2.AssessCapabilitiesRequest` and `AssessCapabilitiesResponse` |
-| Support and requirement states | `capability_assessment_pb2.SupportState` and `RequirementState` |
-| Asynchronous client | `capability_assessment_pb2_grpc.CapabilityAssessmentServiceStub` |
-| Server interface and registration | `CapabilityAssessmentServiceServicer` and `add_CapabilityAssessmentServiceServicer_to_server` |
-| Stable limits and reason codes | `stateforge_protocol.sfp.capability_assessment.v1.contract` |
-| Canonical validation | `stateforge_protocol.sfp.capability_assessment.v1.validation` |
+| Request and response messages | `AssessCapabilitiesRequest` and `AssessCapabilitiesResponse` |
+| Support and requirement states | `SupportState` and `RequirementState` |
+| gRPC client | `capability_assessment_service_client::CapabilityAssessmentServiceClient` |
+| gRPC server trait and wrapper | `capability_assessment_service_server::{CapabilityAssessmentService, CapabilityAssessmentServiceServer}` |
+| Limits and reason codes | `contract` |
+| Validation | `validation::validate_assess_capabilities_request`, `validate_assess_capabilities_response`, and `validate_assessment_exchange` |
 
-```python
-from uuid import uuid4
+An Agent validates its request before sending it and the complete exchange
+after the response arrives:
 
-from google.protobuf import struct_pb2
-from stateforge_protocol.sfp.capability_assessment.v1 import (
-    capability_assessment_pb2,
-    capability_assessment_pb2_grpc,
-    validation,
-)
+```rust
+use stateforge_protocol::sfp::capability_assessment::v1::validation::{
+    validate_assess_capabilities_request, validate_assessment_exchange,
+};
 
-request = capability_assessment_pb2.AssessCapabilitiesRequest(
-    assessment_request_id=str(uuid4()),
-    expected_provider_instance_id=provider_instance_id,
-    expected_endpoint_generation=endpoint_generation,
-    expected_session_id=session_id,
-    expected_manifest_revision=manifest_revision,
-    execution_context=struct_pb2.Struct(),
-    operation_identifiers=("example.runtime/state.write@1",),
-)
-validation.validate_assess_capabilities_request(request)
-
-stub = capability_assessment_pb2_grpc.CapabilityAssessmentServiceStub(channel)
-response = await stub.AssessCapabilities(request, timeout=5.0)
-validation.validate_assessment_exchange(request, response)
+validate_assess_capabilities_request(&request)?;
+let response = client.assess_capabilities(request.clone()).await?.into_inner();
+validate_assessment_exchange(&request, &response)?;
 ```
 
+Errors name the rejected field and rule, such as
+`response.findings.supportState: support state contradicts the finding details`.
 The caller still owns transport byte limits, a finite deadline, and checks
 that depend on the live session, accepted manifest, availability, or local
 policy.
@@ -322,8 +305,7 @@ it.
 ```mermaid
 flowchart TB
     Bytes["Serialized protobuf bytes"] --> Decode["Protobuf decoding"]
-    Decode --> Schema["Packaged ProtoJSON schema"]
-    Schema --> Semantics["Canonical message semantics"]
+    Decode --> Semantics["Message validation"]
     Semantics --> Fences["Live session and manifest fences"]
     Fences --> Inspect["Read-only requirement checks"]
     Inspect --> Exchange["Response and exchange validation"]
@@ -333,14 +315,11 @@ flowchart TB
 | Owner | Validates |
 | --- | --- |
 | Protobuf runtime | Wire types and decodability. |
-| Packaged schema | Required ProtoJSON fields, identifier shapes, enum values, collection bounds, and finding-state invariants. |
-| `validation.py` | Canonical UUIDs and generations, execution-context depth, uniqueness, request/response correlation, and exact ordered finding coverage. |
+| `validation` module | Required fields, canonical UUIDs and generations, identifier shapes, enum values, collection and execution-context bounds, finding-state invariants, uniqueness, request/response correlation, and exact ordered finding coverage. |
 | Provider runtime | Active session, current manifest revision, declared operations, Provider readiness, author hook execution, and response byte limit. |
 | Agent runtime | Accepted manifest membership, finite deadline, retries, current availability generation, exact-scope caching, and post-call currentness. |
 
-The schema validates lowerCamelCase ProtoJSON produced with
-`always_print_fields_with_no_presence=True`. Empty proto3 defaults are not
-wildcards. A missing identity, generation zero, an `UNSPECIFIED` enum, an
+Empty proto3 defaults are not wildcards. A missing identity, generation zero, an `UNSPECIFIED` enum, an
 empty operation set, or a missing findings collection is invalid.
 
 ### Finding invariants

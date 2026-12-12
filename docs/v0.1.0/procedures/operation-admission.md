@@ -16,7 +16,7 @@ This example follows an Nginx restart from the Agent's immutable request to a
 single systemd Provider dispatch. It deliberately stops at admission: the
 operation lifecycle reports whether the restart later succeeds or fails.
 
-## Interactive walkthrough
+## Sequence diagram
 
 Choose a scenario to see the components, retained state, and dispatch boundary
 change step by step.

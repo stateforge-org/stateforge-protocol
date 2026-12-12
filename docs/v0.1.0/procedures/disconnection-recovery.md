@@ -9,7 +9,7 @@ cannot roll work back, mark it failed, or authorize a second execution.
 The channel is only the transport. Admitted work and retained protocol state
 have their own lifetimes.
 
-## Interactive walkthrough
+## Sequence diagram
 
 Choose a scenario to inspect reconnect identity, replacement, missing state,
 lost replies, cursor recovery, trigger replay, and stale-session fencing.
