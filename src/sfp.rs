@@ -14,6 +14,7 @@ pub mod manifest;
 pub mod operation_admission;
 pub mod operation_lifecycle;
 pub mod primitives;
+pub mod recovery;
 pub mod shared_endpoint;
 pub mod timestamp;
 pub mod trigger_publication;
