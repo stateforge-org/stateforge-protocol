@@ -1,4 +1,4 @@
-//! Trigger publication v1 wire types and normative limits.
+//! Trigger publication v1 wire types, limits, and semantic validation.
 
 tonic::include_proto!("stateforge.sfp.trigger_publication.v1");
 
@@ -12,3 +12,4 @@ mod protojson {
 }
 
 pub mod contract;
+pub mod validation;

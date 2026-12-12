@@ -1,4 +1,4 @@
-//! Capability assessment v1 wire types and normative limits.
+//! Capability assessment v1 wire types, limits, and semantic validation.
 
 tonic::include_proto!("stateforge.sfp.capability_assessment.v1");
 
@@ -12,3 +12,4 @@ mod protojson {
 }
 
 pub mod contract;
+pub mod validation;
