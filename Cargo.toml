@@ -1,7 +1,7 @@
 [package]
 name = "stateforge-protocol"
 version = "0.1.0"
-description = "Rust implementation of StateForge Protocol contracts."
+description = "Protobuf types, gRPC services, and contract validation for the StateForge Protocol (SFP) between Agents and Providers."
 edition = "2024"
 license = "Apache-2.0"
 rust-version = "1.85"
