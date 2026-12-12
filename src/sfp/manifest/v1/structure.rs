@@ -1,25 +1,23 @@
 //! Structural rules for Manifest messages, checked on the typed messages.
 
-use std::collections::HashSet;
-
 use super::contract::{
     MAX_COMPONENT_ASSET_BINDINGS, MAX_COMPONENT_BINDINGS, MAX_COMPONENT_CHILDREN, MAX_OPERATIONS,
     MAX_PLATFORMS, MAX_PRESENTATION_ASSET_DIMENSION, MAX_PRESENTATION_ASSETS,
     MAX_PRESENTATION_OPERATIONS, MAX_PRESENTATION_SCOPE_CODE_POINTS,
     MAX_PRESENTATION_SURFACES_PER_TARGET, MAX_PRESENTATION_TRIGGERS, MAX_RENDERER_PERMISSIONS,
     MAX_RENDERER_REQUIREMENTS, MAX_REPETITION_ITEMS, MAX_RUNTIME_REQUIREMENTS,
-    MAX_SESSION_ID_CODE_POINTS, MAX_SUPPORTED_SCHEMA_VERSIONS, MAX_TRIGGERS,
-    PRESENTATION_SCHEMA_VERSION,
+    MAX_SUPPORTED_SCHEMA_VERSIONS, MAX_TRIGGERS, PRESENTATION_SCHEMA_VERSION,
 };
-use super::validation::{FieldRule, ManifestValidationError, ManifestViolation};
+use super::validation::ManifestValidationError;
 use super::{
     ComponentNode, ConditionOperator, DataBinding, GetManifestRequest, GetManifestResponse,
     PresentationAsset, PresentationTarget, ProviderManifest, ProviderPresentation,
     RendererRequirement,
 };
+use crate::sfp::field::{self, FieldRule};
 use crate::sfp::primitives::{
     is_dotted_identifier, is_json_pointer, is_lower_token, is_semantic_version, is_sha256_digest,
-    is_versioned_identifier, parse_canonical_uuid4,
+    is_versioned_identifier,
 };
 
 /// The manifest schema version defined by this contract.
@@ -27,94 +25,31 @@ pub(super) const MANIFEST_SCHEMA_VERSION: u32 = 1;
 
 type Check = Result<(), ManifestValidationError>;
 
-fn require(condition: bool, field: &str, rule: FieldRule) -> Check {
-    if condition {
-        Ok(())
-    } else {
-        Err(ManifestValidationError::new(
-            field,
-            ManifestViolation::Field(rule),
-        ))
-    }
-}
-
-fn require_present<'a, T>(
-    value: Option<&'a T>,
-    field: &str,
-) -> Result<&'a T, ManifestValidationError> {
-    value.ok_or_else(|| {
-        ManifestValidationError::new(field, ManifestViolation::Field(FieldRule::Missing))
-    })
-}
-
-fn code_points_within(value: &str, minimum: usize, maximum: usize) -> bool {
-    (minimum..=maximum).contains(&value.chars().count())
-}
-
-fn require_text(value: &str, field: &str, minimum: usize, maximum: usize) -> Check {
-    require(
-        code_points_within(value, minimum, maximum),
-        field,
-        FieldRule::Length,
-    )
-}
-
-fn require_count(count: usize, field: &str, minimum: usize, maximum: usize) -> Check {
-    require(
-        (minimum..=maximum).contains(&count),
-        field,
-        FieldRule::Count,
-    )
-}
-
-fn require_format(valid: bool, field: &str) -> Check {
-    require(valid, field, FieldRule::Format)
-}
-
-fn require_unique<T: Eq + std::hash::Hash>(
-    items: impl IntoIterator<Item = T>,
-    field: &str,
-) -> Check {
-    let mut seen = HashSet::new();
-    require(
-        items.into_iter().all(|item| seen.insert(item)),
-        field,
-        FieldRule::Duplicate,
-    )
-}
-
-fn require_uuid(value: &str, field: &str) -> Check {
-    require_format(parse_canonical_uuid4(value).is_ok(), field)
-}
-
-fn require_session(value: &str, field: &str) -> Check {
-    require_text(value, field, 1, MAX_SESSION_ID_CODE_POINTS)
-}
-
 pub(super) fn request(request: &GetManifestRequest) -> Check {
-    require_uuid(
-        &request.expected_provider_instance_id,
+    field::uuid(
         "request.expectedProviderInstanceId",
+        &request.expected_provider_instance_id,
     )?;
-    require(
-        request.expected_endpoint_generation != 0,
+    field::require(
         "request.expectedEndpointGeneration",
+        request.expected_endpoint_generation != 0,
         FieldRule::Range,
     )?;
     let versions = &request.supported_manifest_schema_versions;
-    require_count(
-        versions.len(),
+    field::count(
         "request.supportedManifestSchemaVersions",
+        versions.len(),
         1,
         MAX_SUPPORTED_SCHEMA_VERSIONS,
     )?;
-    require(
-        !versions.contains(&0),
+    field::require(
         "request.supportedManifestSchemaVersions",
+        !versions.contains(&0),
         FieldRule::Range,
     )?;
-    require_unique(versions, "request.supportedManifestSchemaVersions")?;
-    require_session(&request.expected_session_id, "request.expectedSessionId")
+    field::unique("request.supportedManifestSchemaVersions", versions)?;
+    field::session("request.expectedSessionId", &request.expected_session_id)?;
+    Ok(())
 }
 
 /// Check the operational envelope and return its manifest. The presentation
@@ -122,143 +57,143 @@ pub(super) fn request(request: &GetManifestRequest) -> Check {
 pub(super) fn response(
     response: &GetManifestResponse,
 ) -> Result<&ProviderManifest, ManifestValidationError> {
-    require_uuid(
-        &response.provider_instance_id,
+    field::uuid(
         "response.providerInstanceId",
+        &response.provider_instance_id,
     )?;
-    require(
-        response.endpoint_generation != 0,
+    field::require(
         "response.endpointGeneration",
+        response.endpoint_generation != 0,
         FieldRule::Range,
     )?;
-    require(
-        response.manifest_schema_version == MANIFEST_SCHEMA_VERSION,
+    field::require(
         "response.manifestSchemaVersion",
+        response.manifest_schema_version == MANIFEST_SCHEMA_VERSION,
         FieldRule::Unsupported,
     )?;
-    require_format(
-        is_sha256_digest(&response.manifest_revision),
+    field::format(
         "response.manifestRevision",
+        is_sha256_digest(&response.manifest_revision),
     )?;
-    require_session(&response.session_id, "response.sessionId")?;
-    let declared = require_present(response.manifest.as_ref(), "response.manifest")?;
+    field::session("response.sessionId", &response.session_id)?;
+    let declared = field::present("response.manifest", response.manifest.as_ref())?;
     manifest(declared)?;
     Ok(declared)
 }
 
 pub(super) fn manifest(manifest: &ProviderManifest) -> Check {
-    require_format(
-        is_dotted_identifier(&manifest.provider_identity),
+    field::format(
         "manifest.providerIdentity",
+        is_dotted_identifier(&manifest.provider_identity),
     )?;
-    require_format(
-        is_semantic_version(&manifest.implementation_version),
+    field::format(
         "manifest.implementationVersion",
+        is_semantic_version(&manifest.implementation_version),
     )?;
-    require_text(&manifest.display_name, "manifest.displayName", 1, 255)?;
-    require_present(
-        manifest.configuration_schema.as_ref(),
+    field::length("manifest.displayName", &manifest.display_name, 1, 255)?;
+    field::present(
         "manifest.configurationSchema",
+        manifest.configuration_schema.as_ref(),
     )?;
 
-    require_count(
-        manifest.operations.len(),
+    field::count(
         "manifest.operations",
+        manifest.operations.len(),
         0,
         MAX_OPERATIONS,
     )?;
     for (identifier, operation) in &manifest.operations {
-        require_format(
-            is_versioned_identifier(identifier),
+        field::format(
             "manifest.operations.key",
+            is_versioned_identifier(identifier),
         )?;
-        require_present(
-            operation.input_schema.as_ref(),
+        field::present(
             "manifest.operations.inputSchema",
+            operation.input_schema.as_ref(),
         )?;
-        require_present(
-            operation.result_schema.as_ref(),
+        field::present(
             "manifest.operations.resultSchema",
+            operation.result_schema.as_ref(),
         )?;
     }
 
-    require_count(
-        manifest.runtime_requirements.len(),
+    field::count(
         "manifest.runtimeRequirements",
+        manifest.runtime_requirements.len(),
         0,
         MAX_RUNTIME_REQUIREMENTS,
     )?;
     for (identifier, requirement) in &manifest.runtime_requirements {
-        require_format(
-            is_dotted_identifier(identifier),
+        field::format(
             "manifest.runtimeRequirements.key",
+            is_dotted_identifier(identifier),
         )?;
-        require_text(
-            &requirement.description,
+        field::length(
             "manifest.runtimeRequirements.description",
+            &requirement.description,
             1,
             2048,
         )?;
-        require_text(
-            &requirement.version_constraint,
+        field::length(
             "manifest.runtimeRequirements.versionConstraint",
+            &requirement.version_constraint,
             0,
             255,
         )?;
     }
 
-    require_count(
-        manifest.platforms.len(),
+    field::count(
         "manifest.platforms",
+        manifest.platforms.len(),
         1,
         MAX_PLATFORMS,
     )?;
     for platform in &manifest.platforms {
-        for (value, field) in [
+        for (value, name) in [
             (
                 &platform.operating_system,
                 "manifest.platforms.operatingSystem",
             ),
             (&platform.architecture, "manifest.platforms.architecture"),
         ] {
-            require_text(value, field, 1, 64)?;
-            require_format(is_lower_token(value), field)?;
+            field::length(name, value, 1, 64)?;
+            field::format(name, is_lower_token(value))?;
         }
     }
-    require_unique(
+    field::unique(
+        "manifest.platforms",
         manifest
             .platforms
             .iter()
             .map(|platform| (&platform.operating_system, &platform.architecture)),
-        "manifest.platforms",
     )?;
 
-    require_count(
-        manifest.triggers.len(),
+    field::count(
         "manifest.triggers",
+        manifest.triggers.len(),
         0,
         MAX_TRIGGERS,
     )?;
     for (identifier, trigger) in &manifest.triggers {
-        require_format(is_versioned_identifier(identifier), "manifest.triggers.key")?;
-        require_present(
-            trigger.payload_schema.as_ref(),
+        field::format("manifest.triggers.key", is_versioned_identifier(identifier))?;
+        field::present(
             "manifest.triggers.payloadSchema",
+            trigger.payload_schema.as_ref(),
         )?;
     }
     Ok(())
 }
 
 pub(super) fn presentation(presentation: &ProviderPresentation) -> Check {
-    require(
-        presentation.presentation_schema_version == PRESENTATION_SCHEMA_VERSION,
+    field::require(
         "presentation.presentationSchemaVersion",
+        presentation.presentation_schema_version == PRESENTATION_SCHEMA_VERSION,
         FieldRule::Unsupported,
     )?;
     if let Some(provider) = &presentation.provider {
         target(provider)?;
     }
-    for (targets, field, maximum) in [
+    for (targets, name, maximum) in [
         (
             &presentation.operations,
             "presentation.operations",
@@ -270,34 +205,34 @@ pub(super) fn presentation(presentation: &ProviderPresentation) -> Check {
             MAX_PRESENTATION_TRIGGERS,
         ),
     ] {
-        require_count(targets.len(), field, 0, maximum)?;
+        field::count(name, targets.len(), 0, maximum)?;
         for (identifier, presented) in targets {
-            require_format(is_versioned_identifier(identifier), field)?;
+            field::format(name, is_versioned_identifier(identifier))?;
             target(presented)?;
         }
     }
 
-    require_count(
-        presentation.assets.len(),
+    field::count(
         "presentation.assets",
+        presentation.assets.len(),
         0,
         MAX_PRESENTATION_ASSETS,
     )?;
     for (digest, presented) in &presentation.assets {
-        require_format(is_sha256_digest(digest), "presentation.assets.key")?;
+        field::format("presentation.assets.key", is_sha256_digest(digest))?;
         asset(presented)?;
     }
 
-    require_count(
-        presentation.renderer_requirements.len(),
+    field::count(
         "presentation.rendererRequirements",
+        presentation.renderer_requirements.len(),
         0,
         MAX_RENDERER_REQUIREMENTS,
     )?;
     for (namespace, requirement) in &presentation.renderer_requirements {
-        require_format(
-            is_dotted_identifier(namespace),
+        field::format(
             "presentation.rendererRequirements.key",
+            is_dotted_identifier(namespace),
         )?;
         renderer_requirement(requirement)?;
     }
@@ -305,63 +240,63 @@ pub(super) fn presentation(presentation: &ProviderPresentation) -> Check {
 }
 
 fn target(target: &PresentationTarget) -> Check {
-    require_count(
-        target.surfaces.len(),
+    field::count(
         "presentation.surfaces",
+        target.surfaces.len(),
         1,
         MAX_PRESENTATION_SURFACES_PER_TARGET,
     )?;
     for (identifier, surface) in &target.surfaces {
-        require_format(
-            is_versioned_identifier(identifier),
+        field::format(
             "presentation.surfaces.key",
+            is_versioned_identifier(identifier),
         )?;
-        component(require_present(
-            surface.root.as_ref(),
+        component(field::present(
             "presentation.surfaces.root",
+            surface.root.as_ref(),
         )?)?;
     }
     Ok(())
 }
 
 fn component(node: &ComponentNode) -> Check {
-    require_format(
-        is_versioned_identifier(&node.component_identifier),
+    field::format(
         "presentation.component.componentIdentifier",
+        is_versioned_identifier(&node.component_identifier),
     )?;
-    require_present(
-        node.properties.as_ref(),
+    field::present(
         "presentation.component.properties",
+        node.properties.as_ref(),
     )?;
 
-    require_count(
-        node.bindings.len(),
+    field::count(
         "presentation.component.bindings",
+        node.bindings.len(),
         0,
         MAX_COMPONENT_BINDINGS,
     )?;
     for (slot, bound) in &node.bindings {
-        require_scope(slot, "presentation.component.bindings.key")?;
+        scope("presentation.component.bindings.key", slot)?;
         binding(bound)?;
     }
 
-    require_count(
-        node.asset_bindings.len(),
+    field::count(
         "presentation.component.assetBindings",
+        node.asset_bindings.len(),
         0,
         MAX_COMPONENT_ASSET_BINDINGS,
     )?;
     for (slot, digest) in &node.asset_bindings {
-        require_scope(slot, "presentation.component.assetBindings.key")?;
-        require_format(
-            is_sha256_digest(digest),
+        scope("presentation.component.assetBindings.key", slot)?;
+        field::format(
             "presentation.component.assetBindings",
+            is_sha256_digest(digest),
         )?;
     }
 
-    require_count(
-        node.children.len(),
+    field::count(
         "presentation.component.children",
+        node.children.len(),
         0,
         MAX_COMPONENT_CHILDREN,
     )?;
@@ -372,29 +307,28 @@ fn component(node: &ComponentNode) -> Check {
         component(fallback)?;
     }
     if let Some(condition) = &node.condition {
-        binding(require_present(
-            condition.binding.as_ref(),
+        binding(field::present(
             "presentation.component.condition.binding",
+            condition.binding.as_ref(),
         )?)?;
-        require(
-            ConditionOperator::try_from(condition.operator)
-                .is_ok_and(|operator| operator != ConditionOperator::Unspecified),
+        field::known(
             "presentation.component.condition.operator",
-            FieldRule::Unsupported,
+            condition.operator,
+            ConditionOperator::Unspecified,
         )?;
     }
     if let Some(repeat) = &node.repeat {
-        binding(require_present(
-            repeat.collection.as_ref(),
+        binding(field::present(
             "presentation.component.repeat.collection",
+            repeat.collection.as_ref(),
         )?)?;
-        require_scope(
-            &repeat.item_scope,
+        scope(
             "presentation.component.repeat.itemScope",
+            &repeat.item_scope,
         )?;
-        require(
-            (1..=MAX_REPETITION_ITEMS).contains(&(repeat.max_items as usize)),
+        field::require(
             "presentation.component.repeat.maxItems",
+            (1..=MAX_REPETITION_ITEMS).contains(&(repeat.max_items as usize)),
             FieldRule::Range,
         )?;
     }
@@ -402,75 +336,77 @@ fn component(node: &ComponentNode) -> Check {
 }
 
 fn binding(binding: &DataBinding) -> Check {
-    require_format(
-        is_versioned_identifier(&binding.source_identifier),
+    field::format(
         "presentation.binding.sourceIdentifier",
+        is_versioned_identifier(&binding.source_identifier),
     )?;
-    require_format(
-        binding.pointer.is_empty() || is_json_pointer(&binding.pointer),
+    field::format(
         "presentation.binding.pointer",
+        binding.pointer.is_empty() || is_json_pointer(&binding.pointer),
     )?;
     if !binding.scope.is_empty() {
-        require_scope(&binding.scope, "presentation.binding.scope")?;
+        scope("presentation.binding.scope", &binding.scope)?;
     }
     Ok(())
 }
 
-fn require_scope(value: &str, field: &str) -> Check {
-    require_text(value, field, 1, MAX_PRESENTATION_SCOPE_CODE_POINTS)?;
-    require_format(is_lower_token(value), field)
+fn scope(name: &'static str, value: &str) -> Check {
+    field::length(name, value, 1, MAX_PRESENTATION_SCOPE_CODE_POINTS)?;
+    Ok(field::format(name, is_lower_token(value))?)
 }
 
 fn renderer_requirement(requirement: &RendererRequirement) -> Check {
-    require_format(
-        is_versioned_identifier(&requirement.extension_identifier),
+    field::format(
         "presentation.rendererRequirements.extensionIdentifier",
+        is_versioned_identifier(&requirement.extension_identifier),
     )?;
-    require_format(
-        is_semantic_version(&requirement.extension_version),
+    field::format(
         "presentation.rendererRequirements.extensionVersion",
+        is_semantic_version(&requirement.extension_version),
     )?;
-    require_format(
-        is_semantic_version(&requirement.renderer_api_version),
+    field::format(
         "presentation.rendererRequirements.rendererApiVersion",
+        is_semantic_version(&requirement.renderer_api_version),
     )?;
-    require_format(
-        is_sha256_digest(&requirement.artifact_digest),
+    field::format(
         "presentation.rendererRequirements.artifactDigest",
+        is_sha256_digest(&requirement.artifact_digest),
     )?;
-    require_count(
-        requirement.permissions.len(),
+    field::count(
         "presentation.rendererRequirements.permissions",
+        requirement.permissions.len(),
         0,
         MAX_RENDERER_PERMISSIONS,
     )?;
     for permission in &requirement.permissions {
-        require_format(
-            is_versioned_identifier(permission),
+        field::format(
             "presentation.rendererRequirements.permissions",
+            is_versioned_identifier(permission),
         )?;
     }
-    require_unique(
-        &requirement.permissions,
+    field::unique(
         "presentation.rendererRequirements.permissions",
-    )
+        &requirement.permissions,
+    )?;
+    Ok(())
 }
 
 fn asset(asset: &PresentationAsset) -> Check {
-    require(
-        !asset.content.is_empty(),
+    field::require(
         "presentation.assets.content",
+        !asset.content.is_empty(),
         FieldRule::Missing,
     )?;
-    for (dimension, field) in [
+    for (dimension, name) in [
         (asset.width, "presentation.assets.width"),
         (asset.height, "presentation.assets.height"),
     ] {
-        require(
+        field::require(
+            name,
             (1..=MAX_PRESENTATION_ASSET_DIMENSION).contains(&dimension),
-            field,
             FieldRule::Range,
         )?;
     }
-    require_text(&asset.alt_text, "presentation.assets.altText", 1, 512)
+    field::length("presentation.assets.altText", &asset.alt_text, 1, 512)?;
+    Ok(())
 }

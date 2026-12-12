@@ -11,7 +11,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .protoc_executable(protoc)
         .file_descriptor_set_path(&descriptor_path)
         .compile_well_known_types()
-        .extern_path(".google.protobuf", "::pbjson_types");
+        .extern_path(".google.protobuf", "::pbjson_types")
+        .extern_path(
+            ".google.protobuf.Timestamp",
+            "crate::sfp::timestamp::Timestamp",
+        );
     let protos = [
         "stateforge_protocol/sfp/bootstrap/v1/bootstrap.proto",
         "stateforge_protocol/sfp/manifest/v1/manifest.proto",

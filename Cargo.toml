@@ -13,6 +13,7 @@ include = ["/build.rs", "/proto", "/schemas", "/src", "/LICENSE", "/README.md"]
 unsafe_code = "forbid"
 
 [dependencies]
+chrono = { version = "0.4", default-features = false, features = ["alloc"] }
 jsonschema = { version = "0.65", default-features = false, features = ["arbitrary-precision"] }
 miniz_oxide = "0.9"
 pbjson = "0.9"

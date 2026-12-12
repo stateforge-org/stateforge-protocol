@@ -19,6 +19,8 @@ use super::contract::{
 use super::structure;
 use super::{GetManifestRequest, GetManifestResponse, ProviderManifest, ProviderPresentation};
 use crate::sfp::canonical_json::{self, CanonicalJsonError};
+use crate::sfp::field::FieldError;
+pub use crate::sfp::field::FieldRule;
 use crate::sfp::fingerprint::sha256_fingerprint;
 use crate::sfp::json_budget::{JsonBudgetError, require_bounded_json};
 use crate::sfp::primitives::{is_sha256_digest, parse_canonical_uuid4};
@@ -47,6 +49,12 @@ impl ManifestValidationError {
 
     pub fn violation(&self) -> &ManifestViolation {
         &self.violation
+    }
+}
+
+impl From<FieldError> for ManifestValidationError {
+    fn from(error: FieldError) -> Self {
+        Self::new(error.field, ManifestViolation::Field(error.rule))
     }
 }
 
@@ -170,32 +178,6 @@ impl fmt::Display for ManifestViolation {
             Self::InvalidPng => "invalid PNG content",
         };
         formatter.write_str(message)
-    }
-}
-
-/// The structural rule a message field breaks.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FieldRule {
-    Missing,
-    Length,
-    Format,
-    Count,
-    Duplicate,
-    Range,
-    Unsupported,
-}
-
-impl fmt::Display for FieldRule {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(match self {
-            Self::Missing => "is required",
-            Self::Length => "has an invalid length",
-            Self::Format => "has an invalid format",
-            Self::Count => "has an invalid number of entries",
-            Self::Duplicate => "contains duplicates",
-            Self::Range => "is out of range",
-            Self::Unsupported => "has an unsupported value",
-        })
     }
 }
 
