@@ -227,11 +227,11 @@ See [Disconnection and recovery](../procedures/disconnection-recovery.md) and
 
 | Source | Security responsibility |
 | --- | --- |
-| [`endpoint_discovery/v1/contract.py`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/endpoint_discovery/v1/contract.py) | Descriptor identity, filenames, modes, bounds, deterministic serialization, and complete document parsing |
-| [`bootstrap/v1/contract.py`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/bootstrap/v1/contract.py) and [`validation.py`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/bootstrap/v1/validation.py) | Bootstrap service identity, message limits, wire versions, endpoint confirmation, runtime identity, and session shape |
-| [`shared_endpoint.py`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/shared_endpoint.py) | Aggregate send and receive ceilings for the multiplexed endpoint |
-| [`manifest/v1/validation.py`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/manifest/v1/validation.py) | Declaration validation, safe embedded schemas, canonical revision, and response correlation |
-| Versioned procedure `contract.py` and `validation.py` modules | Procedure bounds and context-independent semantic validation |
+| [`endpoint_discovery/v1/contract.rs`](../../../src/sfp/endpoint_discovery/v1/contract.rs) and [`descriptor.rs`](../../../src/sfp/endpoint_discovery/v1/descriptor.rs) | Descriptor identity, filenames, modes, bounds, deterministic serialization, and complete document parsing |
+| [`bootstrap/v1/contract.rs`](../../../src/sfp/bootstrap/v1/contract.rs) and [`validation.rs`](../../../src/sfp/bootstrap/v1/validation.rs) | Bootstrap service identity, message limits, wire versions, endpoint confirmation, runtime identity, and session shape |
+| [`shared_endpoint.rs`](../../../src/sfp/shared_endpoint.rs) | Aggregate send and receive ceilings for the multiplexed endpoint |
+| [`manifest/v1/validation.rs`](../../../src/sfp/manifest/v1/validation.rs) | Declaration validation, safe embedded schemas, canonical revision, and response correlation |
+| Versioned procedure `contract` and `validation` modules | Procedure bounds and context-independent semantic validation |
 | Agent and Provider runtimes | Filesystem trust, live-session comparisons, policy, authorization, admission, persistence, logging, and process lifecycle |
 
 For the ownership split behind these controls, see

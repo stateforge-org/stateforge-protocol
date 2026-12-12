@@ -181,11 +181,11 @@ Before retrying any failed exchange:
 
 | Source | Owns |
 | --- | --- |
-| Procedure `contract.py` modules | Stable message limits, service identities, and procedure-specific constants. |
-| Procedure `validation.py` modules | Context-independent request, response, structured-detail, and exchange validation. |
-| [`operation_admission.proto`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/proto/stateforge_protocol/sfp/operation_admission/v1/operation_admission.proto) | Admission status/reason vocabulary and `OperationAdmissionErrorDetail`. |
-| [`operation_lifecycle.proto`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/proto/stateforge_protocol/sfp/operation_lifecycle/v1/operation_lifecycle.proto) | Lifecycle status/reason vocabulary and `OperationLifecycleErrorDetail`. |
-| [`health_contract.py`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/health_contract.py) | StateForge's standard gRPC Health names, bounds, and status vocabulary. |
+| Procedure `contract` modules | Stable message limits, service identities, and procedure-specific constants. |
+| Procedure `validation` modules | Context-independent request, response, structured-detail, and exchange validation. |
+| [`operation_admission.proto`](../../../proto/stateforge_protocol/sfp/operation_admission/v1/operation_admission.proto) | Admission status/reason vocabulary and `OperationAdmissionErrorDetail`. |
+| [`operation_lifecycle.proto`](../../../proto/stateforge_protocol/sfp/operation_lifecycle/v1/operation_lifecycle.proto) | Lifecycle status/reason vocabulary and `OperationLifecycleErrorDetail`. |
+| [`health.rs`](../../../src/sfp/health.rs) | StateForge's standard gRPC Health names, bounds, and status vocabulary. |
 | Procedure fixtures and contract tests | Executable status/reason pairs, failure scenarios, and recovery expectations. |
 
 For exact message fields and procedure-specific retry rules, follow the links

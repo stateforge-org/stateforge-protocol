@@ -51,11 +51,11 @@ point-in-time evidence snapshot.
 
 ## Who implements Capability Assessment
 
-The [StateForge Provider Python](https://github.com/stateforge-org/stateforge-provider-python)
-framework hosts the service and turns Provider-authored requirement checks into
-canonical findings. A Provider author declares **what must be checked** and
-returns a typed outcome; the framework owns discovery, manifest publication,
-deduplication, execution, normalization, and gRPC error handling.
+A StateForge Provider runtime hosts the service and turns Provider-authored
+requirement checks into canonical findings. A Provider author declares **what
+must be checked** and returns a typed outcome; the runtime owns discovery,
+manifest publication, deduplication, execution, normalization, and gRPC error
+handling.
 
 The StateForge Agent selects operations from its accepted manifest, supplies
 the active session fences, validates the complete exchange, and retains only
@@ -67,61 +67,27 @@ runtime, or when building conformance tooling.
 
 ## Declaring runtime requirements in a Provider
 
-Static requirement metadata is published in the Provider manifest. The check
-itself evaluates the runtime only when Capability Assessment is requested.
+Static requirement metadata is published in the Provider manifest: each
+requirement has a stable identifier and a description, and each operation
+lists the identifiers it requires. The check itself evaluates the runtime only
+when Capability Assessment is requested. A runtime runs a shared check at most
+once per assessment even when several requested operations require it.
 
-```python
-import os
-from pathlib import Path
+Each check reports one outcome, which the runtime normalizes into the
+operation's finding:
 
-from stateforge_provider import (
-    Provider,
-    ProviderModel,
-    RequirementCheckResult,
-    operation,
-    requirement_check,
-)
-
-class WriteRequest(ProviderModel):
-    content: str
-
-class WriteResult(ProviderModel):
-    bytes_written: int
-
-class ExampleProvider(Provider):
-    @requirement_check(
-        "example.runtime.var_write",
-        "The Provider can write to /var/lib/example",
-    )
-    async def can_write_state(self) -> RequirementCheckResult:
-        directory = Path("/var/lib/example")
-        if directory.is_dir() and os.access(directory, os.W_OK):
-            return RequirementCheckResult.satisfied()
-        return RequirementCheckResult.unsatisfied(
-            "The state directory is not writable"
-        )
-
-    @operation(
-        "example.runtime/state.write@1",
-        requires=("example.runtime.var_write",),
-    )
-    async def write_state(self, request: WriteRequest) -> WriteResult: ...
-```
-
-The operation names the check by its stable identifier. The framework runs a
-shared check at most once per assessment even when several requested
-operations require it.
-
-| Author result | Normalized operation finding |
+| Check outcome | Normalized operation finding |
 | --- | --- |
-| Every check is `satisfied()` | `SUPPORTED` |
-| Any check is `unsatisfied()` and none is stronger | `SUPPORTED_WITH_REQUIREMENTS` |
-| Any check is `incompatible()` | `UNSUPPORTED` |
-| Any check is `unknown()` and none is incompatible | `INDETERMINATE` |
+| Every check is satisfied | `SUPPORTED` |
+| Any check is unsatisfied and none is stronger | `SUPPORTED_WITH_REQUIREMENTS`, with an `UNSATISFIED` requirement finding |
+| Any check is incompatible with this host | `UNSUPPORTED` |
+| Any check is unknown and none is incompatible | `INDETERMINATE`, with an `UNKNOWN` requirement finding |
 
-When multiple checks differ, StateForge Provider Python applies this
-precedence: **incompatible → unknown → unsatisfied → satisfied**. Explanations
-must be bounded, sanitized, and safe to return to the Agent.
+When checks for one operation differ, the runtime applies this precedence:
+**incompatible → unknown → unsatisfied → satisfied**. The Protocol validates
+that each finding is internally consistent; the precedence itself is runtime
+normalization. Explanations must be bounded, sanitized, and safe to return to
+the Agent.
 
 ## Using the Rust contract
 

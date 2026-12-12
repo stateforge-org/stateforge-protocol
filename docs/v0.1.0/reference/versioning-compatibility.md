@@ -1,7 +1,7 @@
 # Versioning and compatibility
 
 StateForge uses several independent version identifiers because they answer
-different questions. A package upgrade does not automatically change the wire
+different questions. A crate upgrade does not automatically change the wire
 contract, and a new operation identifier does not automatically require a new
 SFP version.
 
@@ -10,19 +10,19 @@ owns it.
 
 ## Version map
 
-- **<code>stateforge-protocol 0.1.0</code>:** Identifies one published Python artifact. It is selected by dependency management and is never negotiated between an Agent and Provider.
+- **<code>stateforge-protocol 0.1.0</code>:** Identifies the Rust crate. A consumer selects one exact commit through its dependency manifest; the crate version is never negotiated between an Agent and Provider.
 - **<code>SFP 1.0</code>:** Selected during Bootstrap from the versions supported by both peers and fixed for the resulting session.
-- **<code>*.v1</code>:** Names one versioned wire and Python API family. Wire packages use <code>stateforge.sfp</code>; Python imports use <code>stateforge_protocol.sfp</code>.
+- **<code>*.v1</code>:** Names one versioned wire and Rust API family. Wire packages use <code>stateforge.sfp</code>; Rust paths use <code>stateforge_protocol::sfp</code>.
 - **Schema <code>1</code>:** Identifies a particular descriptor or manifest document shape. Each schema is accepted or negotiated by its own procedure.
 
 The complete set of versioned surfaces is:
 
 | Surface | Current example | What it identifies | How it is selected |
 | --- | --- | --- | --- |
-| Documentation tree | `v0.1.0` | Documentation for one published contract release | The reader chooses it from the documentation version selector |
-| Python distribution | `stateforge-protocol==0.1.0` | One installable package artifact | Package dependency resolution |
+| Documentation tree | `v0.1.0` | Documentation for one published contract release | The reader opens the matching `docs/<version>` directory |
+| Rust crate | `stateforge-protocol` at a pinned `rev` | One reviewed source revision of the crate | The consumer's `Cargo.toml` and `Cargo.lock` |
 | SFP wire contract | `1.0` | The protocol spoken by one Agent–Provider session | Bootstrap chooses the highest version supported by both peers |
-| Protobuf and Python package | `stateforge.sfp.bootstrap.v1` / `stateforge_protocol.sfp.bootstrap.v1` | One versioned procedure API and service namespace | The implementation imports and registers that contract family |
+| Protobuf package and Rust module | `stateforge.sfp.bootstrap.v1` / `stateforge_protocol::sfp::bootstrap::v1` | One versioned procedure API and service namespace | The implementation uses and registers that contract family |
 | Endpoint descriptor schema | `"1"` | The filesystem document published before connection | The reader accepts exactly a schema it implements |
 | Provider manifest schema | `1` | The declaration shape returned by Manifest Exchange | The Provider chooses the highest schema offered and supported |
 | Agent software version | `agent_runtime.software_version` | The running Agent software release | Supplied by the Agent; required but never used to select the SFP wire version |
@@ -54,10 +54,6 @@ represent additional `major.minor` versions:
 5. That version belongs to the newly created session. Reconnection performs a
    new handshake and creates a fresh session.
 
-### Interactive walkthrough
-
-Choose a scenario to follow version selection, rejection, and renegotiation.
-
 Wire versions have no patch component. Patch versions belong to software
 artifacts, not Agent–Provider negotiation.
 
@@ -77,7 +73,7 @@ independent:
 | Provider manifest | After Bootstrap, the Agent offers supported manifest schema versions and the Provider returns the highest common version. No common schema produces `UNIMPLEMENTED`. |
 | Operation and trigger declarations | Identifiers are exact, extensible strings. `@1` is part of the declared domain identifier; it is not SFP `1.0`. |
 
-This separation allows a package to add a new domain identifier or schema
+This separation allows the crate to add a new domain identifier or schema
 version without pretending that every such addition is a new transport
 protocol.
 
@@ -90,8 +86,8 @@ Compatibility has both a serialized and a semantic side.
 Existing protobuf package names, service and method identities, field numbers,
 and field types remain stable inside a versioned contract family. Protocol CI
 compares protobuf changes with the target branch using Buf's `FILE`
-compatibility policy and verifies that checked-in generated bindings match the
-sources.
+compatibility policy. Rust types are generated from those sources at build
+time and are never checked in, so they cannot drift from them.
 
 ### Semantic compatibility
 
@@ -113,7 +109,7 @@ same versioned contract.
 
 | Change | Version boundary to review |
 | --- | --- |
-| Fix implementation behavior without changing the public contract | Python distribution or Provider implementation release |
+| Fix implementation behavior without changing the public contract | Crate revision or Provider implementation release |
 | Add a new operation or trigger identifier under existing extensibility rules | The identifier version; not automatically the SFP wire version |
 | Change the endpoint descriptor document incompatibly | Endpoint descriptor schema |
 | Change the Provider declaration shape incompatibly | Manifest schema |
@@ -132,7 +128,7 @@ peer behavior, not only by whether protobuf can decode the bytes.
 | Provider | Support only fully implemented versions, select the highest common version, return `UNIMPLEMENTED` when none exists, and keep the selection fixed for the session. |
 | Both peers | Import the exact versioned Protocol constants and validators instead of copying service names, limits, parsers, or validation rules. |
 
-Neither peer determines compatibility by comparing Python package versions,
+Neither peer determines compatibility by comparing crate versions or revisions,
 Agent software versions, or Provider implementation versions.
 
 ## How compatibility is verified
@@ -144,7 +140,26 @@ compatibility boundary:
 | --- | --- |
 | Buf lint, format, and `FILE` compatibility | Protobuf source structure and serialized API compatibility |
 | Rust contract tests | Semantic validation, limits, errors, canonicalization, and state rules, run against the shared fixtures |
-| Minimum Rust version build | Downstream crates on the supported toolchain can build the package |
+| Minimum Rust version build | Downstream crates on the supported toolchain can build the crate |
+
+## Consuming a crate revision
+
+The crate is not published to a registry and its version stays `0.1.0` during
+the MVP, so the version number does not distinguish revisions. Consumers pin
+the exact reviewed commit:
+
+```toml
+[dependencies]
+stateforge-protocol = { git = "https://github.com/stateforge-org/stateforge-protocol", rev = "<commit>" }
+```
+
+The crate builds from source on every platform that Cargo and the vendored
+`protoc` support, and needs no Python or system `protoc`. It re-exports
+`prost`, `tonic`, `pbjson_types`, and `uuid`, whose types appear in its API;
+use those re-exports rather than separately declared versions. Moving to a new
+revision is a dependency change reviewed like any other, and the Agent and
+Provider may pin different revisions as long as they share the negotiated
+wire and schema versions.
 
 ## Related references
 

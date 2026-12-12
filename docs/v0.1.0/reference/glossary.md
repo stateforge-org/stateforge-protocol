@@ -68,7 +68,7 @@ substitutes for another.
 | **Session fence** | Identity values that bind a later call to the active session, normally Provider instance ID, endpoint generation, and session ID. |
 | **Manifest schema version** | Version of the Provider manifest document structure. It is independent of the negotiated wire version. |
 | **Manifest revision** (`manifest_revision`) | `sha256:` digest of the canonical Provider declaration. It selects one exact declaration snapshot; it is not a signature or source attestation. |
-| **Package version** | Version of the released Python distribution. It does not replace the wire or schema versions. |
+| **Crate version** | Version of the `stateforge-protocol` Rust crate. It does not replace the wire or schema versions. |
 
 See [Versioning and compatibility](versioning-compatibility.md) for the rules
 governing each version surface.

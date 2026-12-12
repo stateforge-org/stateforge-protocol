@@ -80,12 +80,19 @@ contract:
 - validation of messages as typed values, and of embedded JSON Schemas
   against Draft 2020-12.
 
-Add it as a git dependency:
+Add it as a git dependency pinned to a reviewed commit. The crate is not
+published to a registry and stays at version `0.1.0` during the MVP, so the
+commit identifies the release:
 
 ```toml
 [dependencies]
-stateforge-protocol = { git = "https://github.com/stateforge-org/stateforge-protocol" }
+stateforge-protocol = { git = "https://github.com/stateforge-org/stateforge-protocol", rev = "<commit>" }
 ```
+
+It needs no Python and no system `protoc`. Use its re-exports of `prost`,
+`tonic`, `pbjson_types`, and `uuid` instead of declaring those crates
+separately. See
+[Versioning and compatibility](docs/v0.1.0/reference/versioning-compatibility.md#consuming-a-crate-revision).
 
 The `.proto` sources are authoritative for wire types. Generated Rust code is
 never checked in. The shared conformance fixtures in `tests/fixtures/` drive

@@ -89,14 +89,16 @@ Consumers use the public surface that owns the rule they are enforcing.
 
 | Surface | Responsibility |
 | --- | --- |
-| Generated `*_pb2` and `*_pb2_grpc` modules | Protobuf messages, enums, client stubs, servicer bases, and registration helpers |
-| Versioned `contract.py` | Service identity, message bounds, collection limits, identifiers, and stable procedure constants |
-| Versioned `validation.py` | Context-independent message and exchange validation with a procedure-owned error surface |
-| [`primitives.py`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/primitives.py) | Scalar semantics shared by multiple procedures |
-| [`endpoint_discovery.v1.contract`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/endpoint_discovery/v1/contract.py) | Complete filesystem descriptor document contract and parser |
-| [`health_contract.py`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/health_contract.py) | StateForge's use of the standard gRPC Health service |
-| [`shared_endpoint.py`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/shared_endpoint.py) | Complete service inventory and Provider-oriented transport ceilings |
-| [`recovery.py`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/recovery.py) | Identity continuity across two independently validated sessions |
+| Generated types in `sfp::<procedure>::v1` | Protobuf messages, enums, gRPC clients, and server traits with their service wrappers |
+| `sfp::<procedure>::v1::contract` | Service identity, message bounds, collection limits, identifiers, and stable procedure constants |
+| `sfp::<procedure>::v1::validation` | Context-independent message and exchange validation with a procedure-owned error type |
+| [`primitives`](../../../src/sfp/primitives.rs) | Scalar semantics shared by multiple procedures |
+| [`canonical_json`](../../../src/sfp/canonical_json.rs) and [`fingerprint`](../../../src/sfp/fingerprint.rs) | RFC 8785 canonical JSON and the `sha256:` fingerprints and revisions built on it |
+| [`declared_schema`](../../../src/sfp/declared_schema.rs) | Offline validation of payloads against manifest-declared JSON Schemas |
+| [`endpoint_discovery::v1`](../../../src/sfp/endpoint_discovery/v1/descriptor.rs) | Complete filesystem descriptor document contract and parser |
+| [`health`](../../../src/sfp/health.rs) | StateForge's use of the standard gRPC Health service |
+| [`shared_endpoint`](../../../src/sfp/shared_endpoint.rs) | Complete service inventory and Provider-oriented transport ceilings |
+| [`recovery`](../../../src/sfp/recovery.rs) | Identity continuity across two independently validated sessions |
 
 ## Keep runtime state outside Protocol
 
@@ -106,10 +108,10 @@ process, run a requirement check, authorize an operation, manage a retry, or
 prove that retained state still exists.
 
 Agent and Provider implementations may wrap a public validator to translate
-its error or combine it with local state. They must not import the private
-`stateforge_protocol.sfp._validation` module. That module contains reusable
-validation mechanics for the Protocol package; it is not an alternative public
-contract.
+its error or combine it with local state. The field checks the validators share
+are private to the crate; only their error types (`sfp::field::FieldError` and
+`FieldRule`) are public, so a consumer reports a violation without being able
+to assemble an alternative contract from the pieces.
 
 If a context-independent rule is missing, add it to the owning Protocol
 procedure. If a decision requires current state, keep it in the runtime that

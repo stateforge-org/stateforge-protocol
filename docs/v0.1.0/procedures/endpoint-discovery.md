@@ -50,9 +50,8 @@ boundaries.
 
 ## Who implements endpoint discovery
 
-Provider authors using
-[StateForge Provider Python](https://github.com/stateforge-org/stateforge-provider-python)
-do not publish descriptors by hand. The runtime owns the Provider identity,
+Provider authors using a StateForge Provider runtime do not publish
+descriptors by hand. The runtime owns the Provider identity,
 socket, endpoint generation, atomic publication, and cleanup. The StateForge
 Agent owns directory monitoring, race-safe validation, channel creation, and
 replacement handling.

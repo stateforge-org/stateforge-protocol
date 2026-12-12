@@ -3,9 +3,6 @@
 This is the documentation for the `v0.1.0` wire contract. Choose the
 path that matches what you need to do.
 
-Code samples in the procedure pages still show the retired Python package.
-Each is rewritten in Rust when its procedure moves to the Rust crate.
-
 - [Follow the protocol lifecycle](procedures/index.md): Read the procedures in order, from endpoint discovery through recovery.
 - [Keep ownership explicit](reference/responsibility-boundaries.md): See which guarantees belong to Protocol, Agent, and Provider code.
 - [Handle errors correctly](reference/status-errors.md): Distinguish RPC failures, structured reasons, and business outcomes.
