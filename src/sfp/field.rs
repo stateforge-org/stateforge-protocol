@@ -153,14 +153,22 @@ pub(crate) fn timestamp(field: &'static str, value: Option<&Timestamp>) -> Check
     )
 }
 
-/// Require a strictly positive duration that ProtoJSON can represent.
-pub(crate) fn positive_duration(field: &'static str, value: &Duration) -> Check {
+/// Require a non-negative duration that ProtoJSON can represent.
+pub(crate) fn non_negative_duration(field: &'static str, value: &Duration) -> Check {
     const MAXIMUM_SECONDS: i64 = 315_576_000_000;
     require(
         field,
-        (0..=MAXIMUM_SECONDS).contains(&value.seconds)
-            && (0..1_000_000_000).contains(&value.nanos)
-            && (value.seconds, value.nanos) != (0, 0),
+        (0..=MAXIMUM_SECONDS).contains(&value.seconds) && (0..1_000_000_000).contains(&value.nanos),
+        FieldRule::Range,
+    )
+}
+
+/// Require a strictly positive duration that ProtoJSON can represent.
+pub(crate) fn positive_duration(field: &'static str, value: &Duration) -> Check {
+    non_negative_duration(field, value)?;
+    require(
+        field,
+        (value.seconds, value.nanos) != (0, 0),
         FieldRule::Range,
     )
 }

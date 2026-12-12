@@ -1,4 +1,4 @@
-//! Operation lifecycle v1 wire types and normative limits.
+//! Operation lifecycle v1 wire types, limits, and semantic validation.
 
 tonic::include_proto!("stateforge.sfp.operation_lifecycle.v1");
 
@@ -12,3 +12,4 @@ mod protojson {
 }
 
 pub mod contract;
+pub mod validation;
