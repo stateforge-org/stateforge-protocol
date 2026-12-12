@@ -89,7 +89,7 @@ commit identifies the release:
 stateforge-protocol = { git = "https://github.com/stateforge-org/stateforge-protocol", rev = "<commit>" }
 ```
 
-It needs no Python and no system `protoc`. Use its re-exports of `prost`,
+Use its re-exports of `prost`,
 `tonic`, `pbjson_types`, and `uuid` instead of declaring those crates
 separately. See
 [Versioning and compatibility](docs/v0.1.0/reference/versioning-compatibility.md#consuming-a-crate-revision).
