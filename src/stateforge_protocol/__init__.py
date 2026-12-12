@@ -1,1 +1,0 @@
-"""Generated StateForge Protocol contracts."""

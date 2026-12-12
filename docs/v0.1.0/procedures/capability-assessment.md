@@ -16,55 +16,46 @@ The Agent asks about manifest-declared operations. The Provider evaluates their
 declared requirement checks against the current target and returns a bounded,
 point-in-time evidence snapshot.
 
-```stateforge-entity-flow
-source: capability-assessment-overview.yaml
-```
+## Sequence diagram
 
-## Interactive walkthrough
-
-```stateforge-procedure
-source: capability-assessment.yaml
-scenario: success
-```
-
-??? info "Capability assessment sequence"
-
-    ```mermaid
-    sequenceDiagram
-        participant Agent as StateForge Agent
-        participant Service as Capability Service
-        participant Checks as Requirement Checks
-        participant Runtime as Runtime Context
-
-        Note over Agent,Service: Current session, accepted manifest, Provider SERVING
-        Agent->>Service: AssessCapabilities(request)
-        Service->>Service: Validate request and live fences
-        Service->>Checks: Run distinct declared checks
-        Checks->>Runtime: Read-only inspection
-        Runtime-->>Checks: Point-in-time evidence
-        Checks-->>Service: Typed outcomes
-        Service->>Service: Normalize ordered findings
-        Service-->>Agent: AssessCapabilitiesResponse
-        Agent->>Agent: Validate exchange and currentness
-
-        alt Requirement unsatisfied
-            Agent->>Agent: Retain SUPPORTED_WITH_REQUIREMENTS
-        else Runtime incompatible
-            Agent->>Agent: Retain UNSUPPORTED
-        else Evidence inconclusive
-            Agent->>Agent: Retain INDETERMINATE
-        else All requirements satisfied
-            Agent->>Agent: Retain SUPPORTED
-        end
-    ```
+> **Capability assessment sequence**
+>
+> ```mermaid
+> sequenceDiagram
+>     participant Agent as StateForge Agent
+>     participant Service as Capability Service
+>     participant Checks as Requirement Checks
+>     participant Runtime as Runtime Context
+>
+>     Note over Agent,Service: Current session, accepted manifest, Provider SERVING
+>     Agent->>Service: AssessCapabilities(request)
+>     Service->>Service: Validate request and live fences
+>     Service->>Checks: Run distinct declared checks
+>     Checks->>Runtime: Read-only inspection
+>     Runtime-->>Checks: Point-in-time evidence
+>     Checks-->>Service: Typed outcomes
+>     Service->>Service: Normalize ordered findings
+>     Service-->>Agent: AssessCapabilitiesResponse
+>     Agent->>Agent: Validate exchange and currentness
+>
+>     alt Requirement unsatisfied
+>         Agent->>Agent: Retain SUPPORTED_WITH_REQUIREMENTS
+>     else Runtime incompatible
+>         Agent->>Agent: Retain UNSUPPORTED
+>     else Evidence inconclusive
+>         Agent->>Agent: Retain INDETERMINATE
+>     else All requirements satisfied
+>         Agent->>Agent: Retain SUPPORTED
+>     end
+> ```
 
 ## Who implements Capability Assessment
 
-The [StateForge Provider Python](https://github.com/stateforge-org/stateforge-provider-python)
-framework hosts the service and turns Provider-authored requirement checks into
-canonical findings. A Provider author declares **what must be checked** and
-returns a typed outcome; the framework owns discovery, manifest publication,
-deduplication, execution, normalization, and gRPC error handling.
+A StateForge Provider runtime hosts the service and turns Provider-authored
+requirement checks into canonical findings. A Provider author declares **what
+must be checked** and returns a typed outcome; the runtime owns discovery,
+manifest publication, deduplication, execution, normalization, and gRPC error
+handling.
 
 The StateForge Agent selects operations from its accepted manifest, supplies
 the active session fences, validates the complete exchange, and retains only
@@ -76,124 +67,70 @@ runtime, or when building conformance tooling.
 
 ## Declaring runtime requirements in a Provider
 
-Static requirement metadata is published in the Provider manifest. The check
-itself evaluates the runtime only when Capability Assessment is requested.
+Static requirement metadata is published in the Provider manifest: each
+requirement has a stable identifier and a description, and each operation
+lists the identifiers it requires. The check itself evaluates the runtime only
+when Capability Assessment is requested. A runtime runs a shared check at most
+once per assessment even when several requested operations require it.
 
-```python
-import os
-from pathlib import Path
+Each check reports one outcome, which the runtime normalizes into the
+operation's finding:
 
-from stateforge_provider import (
-    Provider,
-    ProviderModel,
-    RequirementCheckResult,
-    operation,
-    requirement_check,
-)
-
-
-class WriteRequest(ProviderModel):
-    content: str
-
-
-class WriteResult(ProviderModel):
-    bytes_written: int
-
-
-class ExampleProvider(Provider):
-    @requirement_check(
-        "example.runtime.var_write",
-        "The Provider can write to /var/lib/example",
-    )
-    async def can_write_state(self) -> RequirementCheckResult:
-        directory = Path("/var/lib/example")
-        if directory.is_dir() and os.access(directory, os.W_OK):
-            return RequirementCheckResult.satisfied()
-        return RequirementCheckResult.unsatisfied(
-            "The state directory is not writable"
-        )
-
-    @operation(
-        "example.runtime/state.write@1",
-        requires=("example.runtime.var_write",),
-    )
-    async def write_state(self, request: WriteRequest) -> WriteResult: ...
-```
-
-The operation names the check by its stable identifier. The framework runs a
-shared check at most once per assessment even when several requested
-operations require it.
-
-| Author result | Normalized operation finding |
+| Check outcome | Normalized operation finding |
 | --- | --- |
-| Every check is `satisfied()` | `SUPPORTED` |
-| Any check is `unsatisfied()` and none is stronger | `SUPPORTED_WITH_REQUIREMENTS` |
-| Any check is `incompatible()` | `UNSUPPORTED` |
-| Any check is `unknown()` and none is incompatible | `INDETERMINATE` |
+| Every check is satisfied | `SUPPORTED` |
+| Any check is unsatisfied and none is stronger | `SUPPORTED_WITH_REQUIREMENTS`, with an `UNSATISFIED` requirement finding |
+| Any check is incompatible with this host | `UNSUPPORTED` |
+| Any check is unknown and none is incompatible | `INDETERMINATE`, with an `UNKNOWN` requirement finding |
 
-When multiple checks differ, StateForge Provider Python applies this
-precedence: **incompatible → unknown → unsatisfied → satisfied**. Explanations
-must be bounded, sanitized, and safe to return to the Agent.
+When checks for one operation differ, the runtime applies this precedence:
+**incompatible → unknown → unsatisfied → satisfied**. The Protocol validates
+that each finding is internally consistent; the precedence itself is runtime
+normalization. Explanations must be bounded, sanitized, and safe to return to
+the Agent.
 
-## Using the Python wire contract
-
-Install the generated Protocol package:
-
-```console
-python -m pip install stateforge-protocol
-```
+## Using the Rust contract
 
 ### Contract sources
 
 | Source | Responsibility |
 | --- | --- |
-| [`capability_assessment.proto`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/proto/stateforge_protocol/sfp/capability_assessment/v1/capability_assessment.proto) | Owns messages, enums, field numbers, the service, and `AssessCapabilities`. |
-| [`capability_assessment.schema.json`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/capability_assessment/v1/capability_assessment.schema.json) | Validates the complete ProtoJSON request and response shapes, field bounds, and finding-state invariants. |
-| [`contract.py`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/capability_assessment/v1/contract.py) | Exposes the canonical service identity, message limits, assessment bounds, and reusable reason codes. |
-| [`validation.py`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/capability_assessment/v1/validation.py) | Validates requests, responses, request/response correlation, uniqueness, and complete ordered finding coverage. |
-| Generated `capability_assessment_pb2` and `capability_assessment_pb2_grpc` | Supply Python messages, enums, client stubs, server interfaces, and registration helpers. |
+| [`capability_assessment.proto`](../../../proto/stateforge_protocol/sfp/capability_assessment/v1/capability_assessment.proto) | Owns messages, enums, field numbers, the service, and `AssessCapabilities`. |
+| [`contract.rs`](../../../src/sfp/capability_assessment/v1/contract.rs) | Exposes message limits, assessment bounds, and reusable reason codes. |
+| [`validation.rs`](../../../src/sfp/capability_assessment/v1/validation.rs) | Validates request and response fields, finding-state invariants, uniqueness, request/response correlation, and complete ordered finding coverage. |
 
-Generated protobuf classes enforce wire types. They do **not** enforce the
-complete StateForge semantic contract. Independent implementations must call
-the public Protocol validators before trusting decoded messages.
+Generated protobuf types enforce wire types. They do **not** enforce the
+complete StateForge semantic contract. Implementations must call the
+validators before trusting decoded messages.
 
-### Python API surface
+### Rust API surface
 
-| Purpose | Python API |
+All paths are under `stateforge_protocol::sfp::capability_assessment::v1`.
+
+| Purpose | Rust API |
 | --- | --- |
-| Request and response messages | `capability_assessment_pb2.AssessCapabilitiesRequest` and `AssessCapabilitiesResponse` |
-| Support and requirement states | `capability_assessment_pb2.SupportState` and `RequirementState` |
-| Asynchronous client | `capability_assessment_pb2_grpc.CapabilityAssessmentServiceStub` |
-| Server interface and registration | `CapabilityAssessmentServiceServicer` and `add_CapabilityAssessmentServiceServicer_to_server` |
-| Stable limits and reason codes | `stateforge_protocol.sfp.capability_assessment.v1.contract` |
-| Canonical validation | `stateforge_protocol.sfp.capability_assessment.v1.validation` |
+| Request and response messages | `AssessCapabilitiesRequest` and `AssessCapabilitiesResponse` |
+| Support and requirement states | `SupportState` and `RequirementState` |
+| gRPC client | `capability_assessment_service_client::CapabilityAssessmentServiceClient` |
+| gRPC server trait and wrapper | `capability_assessment_service_server::{CapabilityAssessmentService, CapabilityAssessmentServiceServer}` |
+| Limits and reason codes | `contract` |
+| Validation | `validation::validate_assess_capabilities_request`, `validate_assess_capabilities_response`, and `validate_assessment_exchange` |
 
-```python
-from uuid import uuid4
+An Agent validates its request before sending it and the complete exchange
+after the response arrives:
 
-from google.protobuf import struct_pb2
-from stateforge_protocol.sfp.capability_assessment.v1 import (
-    capability_assessment_pb2,
-    capability_assessment_pb2_grpc,
-    validation,
-)
+```rust
+use stateforge_protocol::sfp::capability_assessment::v1::validation::{
+    validate_assess_capabilities_request, validate_assessment_exchange,
+};
 
-request = capability_assessment_pb2.AssessCapabilitiesRequest(
-    assessment_request_id=str(uuid4()),
-    expected_provider_instance_id=provider_instance_id,
-    expected_endpoint_generation=endpoint_generation,
-    expected_session_id=session_id,
-    expected_manifest_revision=manifest_revision,
-    execution_context=struct_pb2.Struct(),
-    operation_identifiers=("example.runtime/state.write@1",),
-)
-validation.validate_assess_capabilities_request(request)
-
-stub = capability_assessment_pb2_grpc.CapabilityAssessmentServiceStub(channel)
-response = await stub.AssessCapabilities(request, timeout=5.0)
-validation.validate_assessment_exchange(request, response)
+validate_assess_capabilities_request(&request)?;
+let response = client.assess_capabilities(request.clone()).await?.into_inner();
+validate_assessment_exchange(&request, &response)?;
 ```
 
+Errors name the rejected field and rule, such as
+`response.findings.supportState: support state contradicts the finding details`.
 The caller still owns transport byte limits, a finite deadline, and checks
 that depend on the live session, accepted manifest, availability, or local
 policy.
@@ -228,67 +165,67 @@ payload.
 
 ### Response envelope
 
-=== "Field reference"
+**Field reference**
 
-    | Field | Meaning |
-    | --- | --- |
-    | `assessment_request_id` | Echo of the request identity. |
-    | `provider_instance_id`, `endpoint_generation`, `session_id` | Echoed session fences that must match the request. |
-    | `manifest_revision` | Exact declaration revision used for the assessment. |
-    | `assessment_id` | New Provider-minted UUIDv4 for this produced snapshot; never derived from the request identity. |
-    | `assessment_timestamp` | Provider-clock capture time. It is evidence metadata, not trusted cross-Provider ordering. |
-    | `findings` | Exactly one finding per requested operation, in request order. Consumers still correlate by identifier. |
+| Field | Meaning |
+| --- | --- |
+| `assessment_request_id` | Echo of the request identity. |
+| `provider_instance_id`, `endpoint_generation`, `session_id` | Echoed session fences that must match the request. |
+| `manifest_revision` | Exact declaration revision used for the assessment. |
+| `assessment_id` | New Provider-minted UUIDv4 for this produced snapshot; never derived from the request identity. |
+| `assessment_timestamp` | Provider-clock capture time. It is evidence metadata, not trusted cross-Provider ordering. |
+| `findings` | Exactly one finding per requested operation, in request order. Consumers still correlate by identifier. |
 
-=== "Example ProtoJSON"
+**Example ProtoJSON**
 
-    ``` { .json .annotate title="AssessCapabilitiesResponse" }
+```json
+{
+  "assessmentRequestId": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+  "providerInstanceId": "550e8400-e29b-41d4-a716-446655440000",
+  "endpointGeneration": "4",
+  "sessionId": "session-3d19b6d2-4b7b-4f4a-9c9a-2f3f4f0c9a1b",
+  "manifestRevision": "sha256:4ad60e2cc41a8e180190739cf07acdd511d8236aedf585820897fdbd61d404c9",
+  "assessmentId": "6ba7b810-9dad-41d1-80b4-00c04fd430c8",
+  "assessmentTimestamp": "2026-09-16T07:30:00Z",
+  "findings": [
     {
-      "assessmentRequestId": "3fa85f64-5717-4562-b3fc-2c963f66afa6 (1)",
-      "providerInstanceId": "550e8400-e29b-41d4-a716-446655440000",
-      "endpointGeneration": "4",
-      "sessionId": "session-3d19b6d2-4b7b-4f4a-9c9a-2f3f4f0c9a1b (2)",
-      "manifestRevision": "sha256:4ad60e2cc41a8e180190739cf07acdd511d8236aedf585820897fdbd61d404c9",
-      "assessmentId": "6ba7b810-9dad-41d1-80b4-00c04fd430c8 (3)",
-      "assessmentTimestamp": "2026-09-16T07:30:00Z",
-      "findings": [
+      "operationIdentifier": "stateforge.git/reference.resolve@1",
+      "supportState": "SUPPORT_STATE_SUPPORTED",
+      "requirementFindings": [],
+      "reasons": [],
+      "constraints": []
+    },
+    {
+      "operationIdentifier": "stateforge.git/branch.list@1",
+      "supportState": "SUPPORT_STATE_SUPPORTED_WITH_REQUIREMENTS",
+      "requirementFindings": [
         {
-          "operationIdentifier": "stateforge.git/reference.resolve@1",
-          "supportState": "SUPPORT_STATE_SUPPORTED (4)",
-          "requirementFindings": [],
-          "reasons": [],
-          "constraints": []
-        },
+          "requirementId": "stateforge.capability_assessment.v1.tooling_version",
+          "state": "REQUIREMENT_STATE_UNKNOWN",
+          "description": "Vendor tooling version could not be determined.",
+          "versionConstraint": ">=2.30"
+        }
+      ],
+      "reasons": [],
+      "constraints": [
         {
-          "operationIdentifier": "stateforge.git/branch.list@1",
-          "supportState": "SUPPORT_STATE_SUPPORTED_WITH_REQUIREMENTS (5)",
-          "requirementFindings": [
-            {
-              "requirementId": "stateforge.capability_assessment.v1.tooling_version",
-              "state": "REQUIREMENT_STATE_UNKNOWN",
-              "description": "Vendor tooling version could not be determined.",
-              "versionConstraint": ">=2.30"
-            }
-          ],
-          "reasons": [],
-          "constraints": [
-            {
-              "constraintId": "stateforge.capability_assessment.v1.read_only_window",
-              "value": "",
-              "explanation": "Only usable during the nightly maintenance window."
-            }
-          ]
+          "constraintId": "stateforge.capability_assessment.v1.read_only_window",
+          "value": "",
+          "explanation": "Only usable during the nightly maintenance window."
         }
       ]
     }
-    ```
+  ]
+}
+```
 
-    1.  Echoes the request identity so the Agent can correlate the exchange.
-    2.  Completes the echoed session fence together with the Provider instance
-        and endpoint generation.
-    3.  Identifies this new point-in-time evidence snapshot.
-    4.  Reports that current evidence satisfies every declared requirement.
-    5.  Keeps unmet or unknown requirements and active constraints attached to
-        the affected operation.
+- `assessmentRequestId`: Echoes the request identity so the Agent can correlate the exchange.
+- `sessionId`: Completes the echoed session fence together with the Provider instance
+  and endpoint generation.
+- `assessmentId`: Identifies this new point-in-time evidence snapshot.
+- `supportState`: Reports that current evidence satisfies every declared requirement.
+- `supportState`: Keeps unmet or unknown requirements and active constraints attached to
+  the affected operation.
 
 ### Finding states
 
@@ -334,8 +271,7 @@ it.
 ```mermaid
 flowchart TB
     Bytes["Serialized protobuf bytes"] --> Decode["Protobuf decoding"]
-    Decode --> Schema["Packaged ProtoJSON schema"]
-    Schema --> Semantics["Canonical message semantics"]
+    Decode --> Semantics["Message validation"]
     Semantics --> Fences["Live session and manifest fences"]
     Fences --> Inspect["Read-only requirement checks"]
     Inspect --> Exchange["Response and exchange validation"]
@@ -345,14 +281,11 @@ flowchart TB
 | Owner | Validates |
 | --- | --- |
 | Protobuf runtime | Wire types and decodability. |
-| Packaged schema | Required ProtoJSON fields, identifier shapes, enum values, collection bounds, and finding-state invariants. |
-| `validation.py` | Canonical UUIDs and generations, execution-context depth, uniqueness, request/response correlation, and exact ordered finding coverage. |
+| `validation` module | Required fields, canonical UUIDs and generations, identifier shapes, enum values, collection and execution-context bounds, finding-state invariants, uniqueness, request/response correlation, and exact ordered finding coverage. |
 | Provider runtime | Active session, current manifest revision, declared operations, Provider readiness, author hook execution, and response byte limit. |
 | Agent runtime | Accepted manifest membership, finite deadline, retries, current availability generation, exact-scope caching, and post-call currentness. |
 
-The schema validates lowerCamelCase ProtoJSON produced with
-`always_print_fields_with_no_presence=True`. Empty proto3 defaults are not
-wildcards. A missing identity, generation zero, an `UNSPECIFIED` enum, an
+Empty proto3 defaults are not wildcards. A missing identity, generation zero, an `UNSPECIFIED` enum, an
 empty operation set, or a missing findings collection is invalid.
 
 ### Finding invariants
@@ -405,10 +338,10 @@ matches:
 | Operations | Same identifiers in the same order. |
 | Runtime context | Same deterministic `execution_context` hash. |
 
-!!! important "Reuse rule"
-
-    A change to any row invalidates the cached evidence. The Agent must run a new
-    assessment.
+> **Reuse rule**
+>
+> A change to any row invalidates the cached evidence. The Agent must run a new
+> assessment.
 
 Cache reuse avoids repeating the same inspection. It does not authorize later
 operation admission. The Provider keeps no persistent idempotency ledger for this

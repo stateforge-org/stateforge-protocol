@@ -15,55 +15,46 @@ The example uses a systemd Provider observing `nginx.service`. It shows which
 component owns the relevant state at each step and the exact point where
 durable delivery responsibility moves from the Provider to the Agent.
 
-```stateforge-entity-flow
-source: trigger-publication-overview.yaml
-```
+## Sequence diagram
 
-## Interactive walkthrough
-
-```stateforge-procedure
-source: triggers.yaml
-scenario: success
-```
-
-??? info "Trigger publication sequence"
-
-    ```mermaid
-    sequenceDiagram
-        participant Agent as StateForge Agent
-        participant AgentStore as Agent durable store
-        participant Provider as Provider runtime
-        participant Queue as Provider pending queue
-
-        Agent->>Provider: TriggerStreamOpen<br/>session + manifest + receive window
-        Provider->>Provider: Validate active binding
-        Provider-->>Agent: TriggerStreamReady<br/>confirmed binding + selected window
-
-        loop While the selected window has capacity
-            Queue->>Provider: Pending publication
-            Provider-->>Agent: TriggerPublication
-            Agent->>Agent: Validate envelope and manifest schema
-            alt New publication identity
-                Agent->>AgentStore: Atomically accept publication
-                Agent-->>Provider: ACCEPTED_NEW
-                Provider->>Queue: Remove acknowledged publication
-            else Identical accepted publication
-                Agent-->>Provider: ACCEPTED_DUPLICATE
-                Provider->>Queue: Remove acknowledged replay
-            else Invalid or conflicting publication
-                Agent-->>Provider: REJECTED + reason
-                Provider->>Provider: Apply retry guidance
-            end
-        end
-
-        opt Connection closes before acknowledgement
-            Provider->>Queue: Retain unacknowledged publication
-            Agent->>Provider: Open a new current stream
-            Queue->>Provider: Replay same ID and content
-            Provider-->>Agent: TriggerPublication replay
-            Agent-->>Provider: ACCEPTED_DUPLICATE
-        end
-    ```
+> **Trigger publication sequence**
+>
+> ```mermaid
+> sequenceDiagram
+>     participant Agent as StateForge Agent
+>     participant AgentStore as Agent durable store
+>     participant Provider as Provider runtime
+>     participant Queue as Provider pending queue
+>
+>     Agent->>Provider: TriggerStreamOpen<br/>session + manifest + receive window
+>     Provider->>Provider: Validate active binding
+>     Provider-->>Agent: TriggerStreamReady<br/>confirmed binding + selected window
+>
+>     loop While the selected window has capacity
+>         Queue->>Provider: Pending publication
+>         Provider-->>Agent: TriggerPublication
+>         Agent->>Agent: Validate envelope and manifest schema
+>         alt New publication identity
+>             Agent->>AgentStore: Atomically accept publication
+>             Agent-->>Provider: ACCEPTED_NEW
+>             Provider->>Queue: Remove acknowledged publication
+>         else Identical accepted publication
+>             Agent-->>Provider: ACCEPTED_DUPLICATE
+>             Provider->>Queue: Remove acknowledged replay
+>         else Invalid or conflicting publication
+>             Agent-->>Provider: REJECTED + reason
+>             Provider->>Provider: Apply retry guidance
+>         end
+>     end
+>
+>     opt Connection closes before acknowledgement
+>         Provider->>Queue: Retain unacknowledged publication
+>         Agent->>Provider: Open a new current stream
+>         Queue->>Provider: Replay same ID and content
+>         Provider-->>Agent: TriggerPublication replay
+>         Agent-->>Provider: ACCEPTED_DUPLICATE
+>     end
+> ```
 
 ## Who implements Trigger Publication
 
@@ -77,49 +68,34 @@ selected receive window, and interprets acknowledgement outcomes. A Provider
 integration supplies the normalized event payload described by its manifest;
 it should not reimplement stream framing or acknowledgement correlation.
 
-The `stateforge-protocol` package supplies the wire types, stable constants,
-schema, and context-independent validators. It does not open the stream,
+The `stateforge-protocol` crate supplies the wire types, stable constants, and
+context-independent validators. It does not open the stream,
 persist publications, evaluate policy, or decide how either runtime schedules
 retries.
 
-## Using the Python contract
-
-Install the generated contracts and gRPC runtime:
-
-```console
-python -m pip install stateforge-protocol grpcio
-```
+## Using the Rust contract
 
 ### Contract sources
 
 | Source | Responsibility |
 | --- | --- |
-| [`trigger_publication.proto`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/proto/stateforge_protocol/sfp/trigger_publication/v1/trigger_publication.proto) | Defines the bidirectional service, stream envelopes, publication, acknowledgement, rejection, and enum wire values. |
-| [`contract.py`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/trigger_publication/v1/contract.py) | Owns the canonical service identity and every procedure-specific message, payload, identifier, retry, and flow-control limit. |
-| [`validation.py`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/trigger_publication/v1/validation.py) | Validates messages and opening exchanges, correlates acknowledgements, and computes canonical publication content and fingerprints. |
-| [`trigger_publication.schema.json`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/trigger_publication/v1/trigger_publication.schema.json) | Defines the complete lowerCamelCase ProtoJSON projection used for structural validation and conformance tooling. |
+| [`trigger_publication.proto`](../../../proto/stateforge_protocol/sfp/trigger_publication/v1/trigger_publication.proto) | Defines the bidirectional service, stream envelopes, publication, acknowledgement, rejection, and enum wire values. |
+| [`contract.rs`](../../../src/sfp/trigger_publication/v1/contract.rs) | Owns every procedure-specific message, payload, identifier, retry, and flow-control limit. |
+| [`validation.rs`](../../../src/sfp/trigger_publication/v1/validation.rs) | Validates messages and opening exchanges, correlates acknowledgements, and computes canonical publication content and fingerprints. |
+| [`declared_schema.rs`](../../../src/sfp/declared_schema.rs) | Validates a payload against the trigger's schema from the accepted manifest. |
 
-### Python API surface
+### Rust API surface
 
-| Purpose | Python API |
+All paths are under `stateforge_protocol::sfp`.
+
+| Purpose | Rust API |
 | --- | --- |
-| Messages and enums | `trigger_publication_pb2` |
-| Asynchronous client stub | `trigger_publication_pb2_grpc.TriggerPublicationServiceStub` constructed with a `grpc.aio.Channel` |
-| Server interface | `trigger_publication_pb2_grpc.TriggerPublicationServiceServicer` |
-| Server registration | `trigger_publication_pb2_grpc.add_TriggerPublicationServiceServicer_to_server` |
-| Service identity and limits | `stateforge_protocol.sfp.trigger_publication.v1.contract` |
-| Context-independent validation and fingerprints | `stateforge_protocol.sfp.trigger_publication.v1.validation` |
-
-Import the public contract through the versioned package:
-
-```python
-from stateforge_protocol.sfp.trigger_publication.v1 import (
-    contract,
-    trigger_publication_pb2,
-    trigger_publication_pb2_grpc,
-    validation,
-)
-```
+| Messages and enums | `trigger_publication::v1::{StreamTriggersRequest, StreamTriggersResponse, TriggerPublication, ...}` |
+| gRPC client | `trigger_publication::v1::trigger_publication_service_client::TriggerPublicationServiceClient` |
+| gRPC server trait and wrapper | `trigger_publication::v1::trigger_publication_service_server::{TriggerPublicationService, TriggerPublicationServiceServer}` |
+| Limits | `trigger_publication::v1::contract` |
+| Validation and fingerprints | `trigger_publication::v1::validation` |
+| Payload against the declared schema | `declared_schema::DeclaredSchema` |
 
 Use the validator that matches the boundary being processed:
 
@@ -131,9 +107,9 @@ Use the validator that matches the boundary being processed:
 | Publication / acknowledgement pair | `validate_publication_acknowledgement` |
 | Duplicate-content comparison | `canonical_publication_content` or `compute_publication_content_fingerprint` |
 
-Generated protobuf classes enforce wire types, not the complete StateForge
-contract. Both peers must enforce the byte limits from `contract.py`, call the
-public validators, and then apply the live stream, session, manifest, and
+Generated protobuf types enforce wire types, not the complete StateForge
+contract. The envelope validators enforce the byte limits; peers call the
+validators, and then apply the live stream, session, manifest, and
 persistence checks owned by their runtime.
 
 ## Stream directions and opening handshake
@@ -155,55 +131,55 @@ The Agent sends `StreamTriggersRequest` messages. The Provider sends
 No publication is valid before the Agent's `open` and the matching Provider
 `ready` have established the stream.
 
-=== "Field reference"
+**Field reference**
 
-    | Message | Field | Meaning |
-    | --- | --- | --- |
-    | Open | `session_binding.expected_provider_instance_id` | Provider installation from the active Bootstrap session. |
-    | Open | `session_binding.expected_endpoint_generation` | Current endpoint generation from Bootstrap. |
-    | Open | `session_binding.expected_session_id` | Exact active Bootstrap session. |
-    | Open | `session_binding.expected_manifest_revision` | Exact accepted manifest whose trigger declarations govern the stream. |
-    | Open | `requested_max_in_flight_publications` | Agent receive window from 1 through 1024. |
-    | Ready | `provider_instance_id`, `endpoint_generation`, `session_id`, `manifest_revision` | Echoed stream fences that must match the opening request. |
-    | Ready | `maximum_in_flight_publications` | Positive Provider-selected window no larger than the Agent requested. |
+| Message | Field | Meaning |
+| --- | --- | --- |
+| Open | `session_binding.expected_provider_instance_id` | Provider installation from the active Bootstrap session. |
+| Open | `session_binding.expected_endpoint_generation` | Current endpoint generation from Bootstrap. |
+| Open | `session_binding.expected_session_id` | Exact active Bootstrap session. |
+| Open | `session_binding.expected_manifest_revision` | Exact accepted manifest whose trigger declarations govern the stream. |
+| Open | `requested_max_in_flight_publications` | Agent receive window from 1 through 1024. |
+| Ready | `provider_instance_id`, `endpoint_generation`, `session_id`, `manifest_revision` | Echoed stream fences that must match the opening request. |
+| Ready | `maximum_in_flight_publications` | Positive Provider-selected window no larger than the Agent requested. |
 
-=== "Example open"
+**Example open**
 
-    ``` { .json .annotate title="StreamTriggersRequest · open" }
-    {
-      "open": {
-        "sessionBinding": {
-          "expectedProviderInstanceId": "7f7db7d8-68b4-4f71-9769-065b5c4f941c (1)",
-          "expectedEndpointGeneration": "4",
-          "expectedSessionId": "trigger-session-A (2)",
-          "expectedManifestRevision": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa (3)"
-        },
-        "requestedMaxInFlightPublications": 64
-      }
-    }
-    ```
+```json
+{
+  "open": {
+    "sessionBinding": {
+      "expectedProviderInstanceId": "7f7db7d8-68b4-4f71-9769-065b5c4f941c",
+      "expectedEndpointGeneration": "4",
+      "expectedSessionId": "trigger-session-A",
+      "expectedManifestRevision": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "requestedMaxInFlightPublications": 64
+  }
+}
+```
 
-    1.  Begins the endpoint fence; `expectedEndpointGeneration` completes it.
-    2.  Selects one active Bootstrap session.
-    3.  Selects the exact trigger declarations and payload schemas for this
-        stream.
+- `expectedProviderInstanceId`: Begins the endpoint fence; `expectedEndpointGeneration` completes it.
+- `expectedSessionId`: Selects one active Bootstrap session.
+- `expectedManifestRevision`: Selects the exact trigger declarations and payload schemas for this
+  stream.
 
-=== "Example ready"
+**Example ready**
 
-    ``` { .json .annotate title="StreamTriggersResponse · ready" }
-    {
-      "ready": {
-        "providerInstanceId": "7f7db7d8-68b4-4f71-9769-065b5c4f941c (1)",
-        "endpointGeneration": "4",
-        "sessionId": "trigger-session-A",
-        "manifestRevision": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa (2)",
-        "maximumInFlightPublications": 32
-      }
-    }
-    ```
+```json
+{
+  "ready": {
+    "providerInstanceId": "7f7db7d8-68b4-4f71-9769-065b5c4f941c",
+    "endpointGeneration": "4",
+    "sessionId": "trigger-session-A",
+    "manifestRevision": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "maximumInFlightPublications": 32
+  }
+}
+```
 
-    1.  Echoes the requested endpoint fence; the session must match as well.
-    2.  Confirms the same declaration snapshot and completes stream setup.
+- `providerInstanceId`: Echoes the requested endpoint fence; the session must match as well.
+- `manifestRevision`: Confirms the same declaration snapshot and completes stream setup.
 
 Empty binding values are invalid rather than wildcards. A stale or inactive
 binding fails with `FAILED_PRECONDITION`. A second active trigger stream for
@@ -249,75 +225,75 @@ that declared payload. It is not a generic SFP envelope field.
 Each publication describes one immutable logical event. Each acknowledgement
 is one terminal delivery decision correlated by `publication_id`.
 
-=== "Field reference"
+**Field reference**
 
-    | Message | Field | Meaning |
-    | --- | --- | --- |
-    | Publication | `publication_id` | Provider-minted canonical UUIDv4 retained unchanged across every retry of this logical event. |
-    | Publication | `trigger_identifier` | Exact versioned key selecting the accepted manifest's payload schema. |
-    | Publication | `observed_at` | UTC time when the Provider observed the event; not a cross-Provider ordering authority. |
-    | Publication | `payload` | Required normalized object satisfying the selected trigger declaration. |
-    | Acknowledgement | `publication_id` | Correlates the terminal decision with one publication awaiting acknowledgement on this stream. |
-    | Acknowledgement | `disposition` | `ACCEPTED_NEW`, `ACCEPTED_DUPLICATE`, or `REJECTED`. |
-    | Rejection | `reason` | Stable machine-readable reason for a rejected publication. |
-    | Rejection | `retryable`, `retry_after` | Whether unchanged content may be retried and optional bounded timing guidance. |
-    | Rejection | `explanation` | Sanitized diagnostic context; never a machine-readable discriminator. |
+| Message | Field | Meaning |
+| --- | --- | --- |
+| Publication | `publication_id` | Provider-minted canonical UUIDv4 retained unchanged across every retry of this logical event. |
+| Publication | `trigger_identifier` | Exact versioned key selecting the accepted manifest's payload schema. |
+| Publication | `observed_at` | UTC time when the Provider observed the event; not a cross-Provider ordering authority. |
+| Publication | `payload` | Required normalized object satisfying the selected trigger declaration. |
+| Acknowledgement | `publication_id` | Correlates the terminal decision with one publication awaiting acknowledgement on this stream. |
+| Acknowledgement | `disposition` | `ACCEPTED_NEW`, `ACCEPTED_DUPLICATE`, or `REJECTED`. |
+| Rejection | `reason` | Stable machine-readable reason for a rejected publication. |
+| Rejection | `retryable`, `retry_after` | Whether unchanged content may be retried and optional bounded timing guidance. |
+| Rejection | `explanation` | Sanitized diagnostic context; never a machine-readable discriminator. |
 
-=== "Example publication"
+**Example publication**
 
-    ``` { .json .annotate title="StreamTriggersResponse · publication" }
-    {
-      "publication": {
-        "publicationId": "11111111-1111-4111-8111-111111111111 (1)",
-        "triggerIdentifier": "stateforge.git/reference.changed@1 (2)",
-        "observedAt": "2026-09-27T08:30:00Z",
-        "payload": {
-          "repository": "stateforge-org/stateforge-protocol",
-          "ref": "refs/heads/mvp/implementation",
-          "commitSha": "38d528c560d29a0553d204d7e53662264b82f626"
-        }
-      }
+```json
+{
+  "publication": {
+    "publicationId": "11111111-1111-4111-8111-111111111111",
+    "triggerIdentifier": "stateforge.git/reference.changed@1",
+    "observedAt": "2026-09-27T08:30:00Z",
+    "payload": {
+      "repository": "stateforge-org/stateforge-protocol",
+      "ref": "refs/heads/mvp/implementation",
+      "commitSha": "38d528c560d29a0553d204d7e53662264b82f626"
     }
-    ```
+  }
+}
+```
 
-    1.  Identifies this logical publication across retransmission and
-        reconnect.
-    2.  Selects the payload schema from the stream's accepted manifest.
+- `publicationId`: Identifies this logical publication across retransmission and
+  reconnect.
+- `triggerIdentifier`: Selects the payload schema from the stream's accepted manifest.
 
-=== "Example accepted"
+**Example accepted**
 
-    ``` { .json .annotate title="StreamTriggersRequest · accepted" }
-    {
-      "acknowledgement": {
-        "publicationId": "11111111-1111-4111-8111-111111111111 (1)",
-        "disposition": "TRIGGER_ACKNOWLEDGEMENT_DISPOSITION_ACCEPTED_NEW (2)"
-      }
+```json
+{
+  "acknowledgement": {
+    "publicationId": "11111111-1111-4111-8111-111111111111",
+    "disposition": "TRIGGER_ACKNOWLEDGEMENT_DISPOSITION_ACCEPTED_NEW"
+  }
+}
+```
+
+- `publicationId`: Correlates the decision with an outstanding publication on this
+  stream.
+- `disposition`: Confirms that the Agent durably accepted a new logical trigger before
+  sending the acknowledgement.
+
+**Example rejected**
+
+```json
+{
+  "acknowledgement": {
+    "publicationId": "11111111-1111-4111-8111-111111111111",
+    "disposition": "TRIGGER_ACKNOWLEDGEMENT_DISPOSITION_REJECTED",
+    "rejection": {
+      "reason": "TRIGGER_REJECTION_REASON_IDEMPOTENCY_CONFLICT",
+      "retryable": false,
+      "explanation": "The publication ID was already used with different canonical content."
     }
-    ```
+  }
+}
+```
 
-    1.  Correlates the decision with an outstanding publication on this
-        stream.
-    2.  Confirms that the Agent durably accepted a new logical trigger before
-        sending the acknowledgement.
-
-=== "Example rejected"
-
-    ``` { .json .annotate title="StreamTriggersRequest · rejected" }
-    {
-      "acknowledgement": {
-        "publicationId": "11111111-1111-4111-8111-111111111111",
-        "disposition": "TRIGGER_ACKNOWLEDGEMENT_DISPOSITION_REJECTED",
-        "rejection": {
-          "reason": "TRIGGER_REJECTION_REASON_IDEMPOTENCY_CONFLICT (1)",
-          "retryable": false,
-          "explanation": "The publication ID was already used with different canonical content."
-        }
-      }
-    }
-    ```
-
-    1.  Identifies a permanent conflict without ending an otherwise healthy
-        stream.
+- `reason`: Identifies a permanent conflict without ending an otherwise healthy
+  stream.
 
 An acknowledgement is valid only for a publication awaiting its first
 terminal acknowledgement on the current stream. An unknown ID, an ID already
@@ -356,11 +332,11 @@ publication namespace even if it happens to mint the same UUID.
 | `ACCEPTED_DUPLICATE` | The same Provider installation and publication identity were already accepted with identical canonical content. No second logical trigger is created. |
 | `REJECTED` | The Agent did not accept the publication. The structured rejection states why and whether unchanged content may be useful later. |
 
-!!! important "Acceptance is not business completion"
-
-    An accepted trigger may later cause policy evaluation or operation
-    admission, but those outcomes are not part of this acknowledgement. SFP
-    transfers delivery responsibility only.
+> **Acceptance is not business completion**
+>
+> An accepted trigger may later cause policy evaluation or operation
+> admission, but those outcomes are not part of this acknowledgement. SFP
+> transfers delivery responsibility only.
 
 ### Rejection reasons
 

@@ -1,0 +1,53 @@
+[
+  {
+    "name": "draft-2020-12-object-schema",
+    "schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {"enabled": {"type": "boolean"}}
+    },
+    "violation": null
+  },
+  {
+    "name": "dialect-is-required",
+    "schema": {"type": "object"},
+    "violation": "InvalidSchemaDocument"
+  },
+  {
+    "name": "root-must-describe-an-object",
+    "schema": {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "string"},
+    "violation": "InvalidSchemaDocument"
+  },
+  {
+    "name": "meta-schema-violation",
+    "schema": {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "minLength": -1},
+    "violation": "InvalidSchemaDocument"
+  },
+  {
+    "name": "reference-must-be-local",
+    "schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {"value": {"$ref": "https://unused.invalid/sensitive-value"}}
+    },
+    "violation": "NonLocalReference"
+  },
+  {
+    "name": "base-uri-cannot-change",
+    "schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {"value": {"$id": "urn:example:elsewhere"}}
+    },
+    "violation": "SchemaIdentifier"
+  },
+  {
+    "name": "write-only-default-rejected",
+    "schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {"token": {"type": "string", "writeOnly": true, "default": "do-not-echo"}}
+    },
+    "violation": "SecretValueAnnotations"
+  }
+]

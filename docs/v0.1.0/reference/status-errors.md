@@ -5,40 +5,10 @@ the procedure-specific result that belongs to that layer. A non-OK gRPC status
 describes a call or stream; it does not by itself prove what happened to
 business work.
 
-<div class="sf-docs-card-grid sf-docs-card-grid--two">
-  <article class="sf-docs-card">
-    <span class="sf-docs-card__label">RPC OR STREAM</span>
-    <h3>gRPC status</h3>
-    <p>
-      Reports whether one RPC or stream completed successfully. Use the code
-      first to choose correction, reconnection, or bounded retry behavior.
-    </p>
-  </article>
-  <article class="sf-docs-card">
-    <span class="sf-docs-card__label">TYPED DETAIL</span>
-    <h3>Structured reason</h3>
-    <p>
-      Operation Admission and Operation Lifecycle attach a stable reason to
-      non-OK status. Software branches on the enum, never diagnostic text.
-    </p>
-  </article>
-  <article class="sf-docs-card">
-    <span class="sf-docs-card__label">SUCCESSFUL EXCHANGE</span>
-    <h3>Domain outcome</h3>
-    <p>
-      A successful RPC may still report unsupported capability, rejected
-      publication, failed operation, or unsupported cancellation.
-    </p>
-  </article>
-  <article class="sf-docs-card">
-    <span class="sf-docs-card__label">RECEIVING PEER</span>
-    <h3>Local protocol failure</h3>
-    <p>
-      A client can reject a malformed or mismatched response locally even
-      when the server returned an otherwise successful transport status.
-    </p>
-  </article>
-</div>
+- **gRPC status:** Reports whether one RPC or stream completed successfully. Use the code first to choose correction, reconnection, or bounded retry behavior.
+- **Structured reason:** Operation Admission and Operation Lifecycle attach a stable reason to non-OK status. Software branches on the enum, never diagnostic text.
+- **Domain outcome:** A successful RPC may still report unsupported capability, rejected publication, failed operation, or unsupported cancellation.
+- **Local protocol failure:** A client can reject a malformed or mismatched response locally even when the server returned an otherwise successful transport status.
 
 ## Choose the correct error channel
 
@@ -83,11 +53,11 @@ status not listed here has no additional SFP-specific retry promise.
 | `NOT_FOUND` | Standard gRPC Health `Check` received an unknown or wildcard-like service name. | Correct the diagnostic lookup. Health `Watch` uses `SERVICE_UNKNOWN` instead. |
 | `INTERNAL` | The serving implementation failed its own contract, such as constructing an invalid response. | Reject the response, retain sanitized diagnostics, and do not treat the exchange as successful. |
 
-!!! important "A status is not retry authorization"
-
-    Retry eligibility also depends on the procedure, structured reason,
-    immutable request identity, current session and endpoint, and whether the
-    caller can prove that business work was not already admitted.
+> **A status is not retry authorization**
+>
+> Retry eligibility also depends on the procedure, structured reason,
+> immutable request identity, current session and endpoint, and whether the
+> caller can prove that business work was not already admitted.
 
 ## Procedure map
 
@@ -110,45 +80,45 @@ for non-OK gRPC status. Each detail is packed into
 `google.rpc.Status.details` as a `google.protobuf.Any` with its versioned type
 identity.
 
-=== "Operation Admission"
+**Operation Admission**
 
-    Every rejected `StartOperation` uses `OperationAdmissionErrorDetail` when
-    request decoding permits it. The detail may contain a validated operation
-    ID, stable reason, retryability, optional bounded retry delay, and sanitized
-    explanation.
+Every rejected `StartOperation` uses `OperationAdmissionErrorDetail` when
+request decoding permits it. The detail may contain a validated operation
+ID, stable reason, retryability, optional bounded retry delay, and sanitized
+explanation.
 
-    | Structured reason | gRPC status | Meaning |
-    | --- | --- | --- |
-    | `ADMISSION_ERROR_REASON_INVALID_OPERATION_REQUEST` | `INVALID_ARGUMENT` | The immutable request is malformed or schema-invalid. |
-    | `ADMISSION_ERROR_REASON_OPERATION_NOT_DECLARED` | `UNIMPLEMENTED` | The accepted manifest does not declare the operation. |
-    | `ADMISSION_ERROR_REASON_OPERATION_INCOMPATIBLE` | `FAILED_PRECONDITION` | The requested schema context is incompatible. |
-    | `ADMISSION_ERROR_REASON_OPERATION_PRECONDITION_FAILED` | `FAILED_PRECONDITION` | A live session, manifest, health, or requirement fence is stale. |
-    | `ADMISSION_ERROR_REASON_PROVIDER_CAPACITY_EXHAUSTED` | `RESOURCE_EXHAUSTED` | Admission capacity is temporarily exhausted. |
-    | `ADMISSION_ERROR_REASON_PROVIDER_UNAVAILABLE` | `UNAVAILABLE` | The Provider is temporarily unavailable. |
-    | `ADMISSION_ERROR_REASON_IDEMPOTENCY_CONFLICT` | `ALREADY_EXISTS` | The operation ID already names different immutable content. |
-    | `ADMISSION_ERROR_REASON_OPERATION_DEADLINE_EXPIRED` | `DEADLINE_EXCEEDED` | The execution deadline elapsed before a new record was admitted. |
-    | `ADMISSION_ERROR_REASON_OPERATION_RECORD_UNAVAILABLE` | `FAILED_PRECONDITION` | Resolve-only lookup cannot prove a retained record. |
-    | `ADMISSION_ERROR_REASON_OPERATION_RECORD_EXPIRED` | `FAILED_PRECONDITION` | A retained tombstone proves that the record expired. |
+| Structured reason | gRPC status | Meaning |
+| --- | --- | --- |
+| `ADMISSION_ERROR_REASON_INVALID_OPERATION_REQUEST` | `INVALID_ARGUMENT` | The immutable request is malformed or schema-invalid. |
+| `ADMISSION_ERROR_REASON_OPERATION_NOT_DECLARED` | `UNIMPLEMENTED` | The accepted manifest does not declare the operation. |
+| `ADMISSION_ERROR_REASON_OPERATION_INCOMPATIBLE` | `FAILED_PRECONDITION` | The requested schema context is incompatible. |
+| `ADMISSION_ERROR_REASON_OPERATION_PRECONDITION_FAILED` | `FAILED_PRECONDITION` | A live session, manifest, health, or requirement fence is stale. |
+| `ADMISSION_ERROR_REASON_PROVIDER_CAPACITY_EXHAUSTED` | `RESOURCE_EXHAUSTED` | Admission capacity is temporarily exhausted. |
+| `ADMISSION_ERROR_REASON_PROVIDER_UNAVAILABLE` | `UNAVAILABLE` | The Provider is temporarily unavailable. |
+| `ADMISSION_ERROR_REASON_IDEMPOTENCY_CONFLICT` | `ALREADY_EXISTS` | The operation ID already names different immutable content. |
+| `ADMISSION_ERROR_REASON_OPERATION_DEADLINE_EXPIRED` | `DEADLINE_EXCEEDED` | The execution deadline elapsed before a new record was admitted. |
+| `ADMISSION_ERROR_REASON_OPERATION_RECORD_UNAVAILABLE` | `FAILED_PRECONDITION` | Resolve-only lookup cannot prove a retained record. |
+| `ADMISSION_ERROR_REASON_OPERATION_RECORD_EXPIRED` | `FAILED_PRECONDITION` | A retained tombstone proves that the record expired. |
 
-=== "Operation Lifecycle"
+**Operation Lifecycle**
 
-    A failed `WatchOperation` or `CancelOperation` uses
-    `OperationLifecycleErrorDetail`. It carries the operation ID when valid, a
-    stable reason, and sanitized explanation. Retryability follows the reason
-    and current runtime state rather than a boolean inside this detail.
+A failed `WatchOperation` or `CancelOperation` uses
+`OperationLifecycleErrorDetail`. It carries the operation ID when valid, a
+stable reason, and sanitized explanation. Retryability follows the reason
+and current runtime state rather than a boolean inside this detail.
 
-    | Structured reason | gRPC status | Meaning |
-    | --- | --- | --- |
-    | `LIFECYCLE_ERROR_REASON_INVALID_REQUEST` | `INVALID_ARGUMENT` | The lifecycle request is malformed or out of bounds. |
-    | `LIFECYCLE_ERROR_REASON_SESSION_PRECONDITION_FAILED` | `FAILED_PRECONDITION` | The session or endpoint binding is stale. |
-    | `LIFECYCLE_ERROR_REASON_OPERATION_RECORD_UNAVAILABLE` | `FAILED_PRECONDITION` | No trustworthy retained admission record is available. |
-    | `LIFECYCLE_ERROR_REASON_OPERATION_RECORD_EXPIRED` | `FAILED_PRECONDITION` | A tombstone proves the record expired. |
-    | `LIFECYCLE_ERROR_REASON_OPERATION_STATE_UNAVAILABLE` | `FAILED_PRECONDITION` | The admission exists but its lifecycle state cannot be proved. |
-    | `LIFECYCLE_ERROR_REASON_FINGERPRINT_MISMATCH` | `FAILED_PRECONDITION` | The supplied fingerprint does not match the admitted invocation. |
-    | `LIFECYCLE_ERROR_REASON_CURSOR_AHEAD` | `OUT_OF_RANGE` | The requested cursor is newer than current retained state. |
-    | `LIFECYCLE_ERROR_REASON_OBSERVER_CAPACITY_EXHAUSTED` | `RESOURCE_EXHAUSTED` | No additional observer can currently attach. |
-    | `LIFECYCLE_ERROR_REASON_SLOW_OBSERVER` | `RESOURCE_EXHAUSTED` | A stalled observer exceeded its bounded delivery window. |
-    | `LIFECYCLE_ERROR_REASON_PROVIDER_UNAVAILABLE` | `UNAVAILABLE` | The Provider cannot currently serve lifecycle state. |
+| Structured reason | gRPC status | Meaning |
+| --- | --- | --- |
+| `LIFECYCLE_ERROR_REASON_INVALID_REQUEST` | `INVALID_ARGUMENT` | The lifecycle request is malformed or out of bounds. |
+| `LIFECYCLE_ERROR_REASON_SESSION_PRECONDITION_FAILED` | `FAILED_PRECONDITION` | The session or endpoint binding is stale. |
+| `LIFECYCLE_ERROR_REASON_OPERATION_RECORD_UNAVAILABLE` | `FAILED_PRECONDITION` | No trustworthy retained admission record is available. |
+| `LIFECYCLE_ERROR_REASON_OPERATION_RECORD_EXPIRED` | `FAILED_PRECONDITION` | A tombstone proves the record expired. |
+| `LIFECYCLE_ERROR_REASON_OPERATION_STATE_UNAVAILABLE` | `FAILED_PRECONDITION` | The admission exists but its lifecycle state cannot be proved. |
+| `LIFECYCLE_ERROR_REASON_FINGERPRINT_MISMATCH` | `FAILED_PRECONDITION` | The supplied fingerprint does not match the admitted invocation. |
+| `LIFECYCLE_ERROR_REASON_CURSOR_AHEAD` | `OUT_OF_RANGE` | The requested cursor is newer than current retained state. |
+| `LIFECYCLE_ERROR_REASON_OBSERVER_CAPACITY_EXHAUSTED` | `RESOURCE_EXHAUSTED` | No additional observer can currently attach. |
+| `LIFECYCLE_ERROR_REASON_SLOW_OBSERVER` | `RESOURCE_EXHAUSTED` | A stalled observer exceeded its bounded delivery window. |
+| `LIFECYCLE_ERROR_REASON_PROVIDER_UNAVAILABLE` | `UNAVAILABLE` | The Provider cannot currently serve lifecycle state. |
 
 Validate a detail with the matching versioned Protocol validator before using
 it. Reject an unknown type, an invalid reason/status pairing, an oversized
@@ -211,11 +181,11 @@ Before retrying any failed exchange:
 
 | Source | Owns |
 | --- | --- |
-| Procedure `contract.py` modules | Stable message limits, service identities, and procedure-specific constants. |
-| Procedure `validation.py` modules | Context-independent request, response, structured-detail, and exchange validation. |
-| [`operation_admission.proto`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/proto/stateforge_protocol/sfp/operation_admission/v1/operation_admission.proto) | Admission status/reason vocabulary and `OperationAdmissionErrorDetail`. |
-| [`operation_lifecycle.proto`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/proto/stateforge_protocol/sfp/operation_lifecycle/v1/operation_lifecycle.proto) | Lifecycle status/reason vocabulary and `OperationLifecycleErrorDetail`. |
-| [`health_contract.py`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/health_contract.py) | StateForge's standard gRPC Health names, bounds, and status vocabulary. |
+| Procedure `contract` modules | Stable message limits, service identities, and procedure-specific constants. |
+| Procedure `validation` modules | Context-independent request, response, structured-detail, and exchange validation. |
+| [`operation_admission.proto`](../../../proto/stateforge_protocol/sfp/operation_admission/v1/operation_admission.proto) | Admission status/reason vocabulary and `OperationAdmissionErrorDetail`. |
+| [`operation_lifecycle.proto`](../../../proto/stateforge_protocol/sfp/operation_lifecycle/v1/operation_lifecycle.proto) | Lifecycle status/reason vocabulary and `OperationLifecycleErrorDetail`. |
+| [`health.rs`](../../../src/sfp/health.rs) | StateForge's standard gRPC Health names, bounds, and status vocabulary. |
 | Procedure fixtures and contract tests | Executable status/reason pairs, failure scenarios, and recovery expectations. |
 
 For exact message fields and procedure-specific retry rules, follow the links

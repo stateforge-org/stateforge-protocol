@@ -1,0 +1,39 @@
+[package]
+name = "stateforge-protocol"
+version = "0.1.0"
+description = "Protobuf types, gRPC services, and contract validation for the StateForge Protocol (SFP) between Agents and Providers."
+edition = "2024"
+license = "Apache-2.0"
+rust-version = "1.85"
+repository = "https://github.com/stateforge-org/stateforge-protocol"
+publish = false
+include = ["/build.rs", "/proto", "/schemas", "/src", "/LICENSE", "/README.md"]
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[dependencies]
+chrono = { version = "0.4", default-features = false, features = ["alloc"] }
+jsonschema = { version = "0.65", default-features = false, features = ["arbitrary-precision"] }
+miniz_oxide = "0.9"
+pbjson = "0.9"
+pbjson-types = "0.9"
+prost = "0.14"
+roxmltree = "0.21"
+ryu-js = "1.0"
+serde = "1"
+serde_json = { version = "1", features = ["float_roundtrip", "arbitrary_precision"] }
+sha2 = "0.10"
+tonic = { version = "0.14", features = ["transport"] }
+tonic-prost = "0.14"
+uuid = { version = "1.11", default-features = false }
+
+[build-dependencies]
+pbjson-build = "0.9"
+protoc-bin-vendored = "3"
+tonic-prost-build = "0.14"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

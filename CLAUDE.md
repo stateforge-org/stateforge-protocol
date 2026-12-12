@@ -6,12 +6,15 @@ For every milestone assignment, read and follow
 `.agents/skills/stateforge-dpt-milestone/SKILL.md`. It applies equally to
 agents reached through `AGENTS.md` or `CLAUDE.md`.
 
-Use `stateforge-python-development` for Python, packaging, tests, and docs;
-`stateforge-protocol-development` for SFP contracts or integrations; and
-`stateforge-documentation` for public documentation structure, writing,
-versioning, visuals, and walkthroughs. Use `stateforge-pr-review` when drafting
-a PR description or assisting a review. These engineering skills live under
-`.claude/skills/`.
+Use `stateforge-protocol-development` for SFP contracts or integrations and
+`stateforge-documentation` for documentation structure, writing, versioning,
+and visuals. Use `stateforge-pr-review` when drafting a PR description or
+assisting a review. For Rust design, implementation, packaging, and review,
+apply the shared `stateforge-rust-development` skill first, then
+`stateforge-protocol-rust-development` alongside the Protocol skill. The
+shared skill defines engineering standards; the Protocol Rust skill defines
+contract ownership.
+These engineering skills live under `.claude/skills/`.
 
 ## Delivery discipline
 
@@ -55,17 +58,21 @@ conditions, not permission to implement additional milestones.
 
 ## Repository boundary
 
-This repository contains authoritative Protocol Buffer sources and generated
-language contracts. It contains no Agent client behavior, Provider server
-runtime, third-party integration, BackupEngine, or Control Plane logic.
+This repository contains the authoritative Protocol Buffer sources and the
+`stateforge-protocol` Rust crate that implements the contract. Messages are
+validated as typed values in Rust; JSON Schemas remain only for documents that
+are JSON rather than protobuf. It ships no Python package; Python consumers stay on
+an earlier Protocol revision until they are migrated. It contains no Agent
+client behavior, Provider server runtime, third-party integration,
+BackupEngine, or Control Plane logic.
 
 Operations are namespaced string identifiers rather than a closed enum.
 Profiles and Contracts are managed by the Control Plane using concrete
 operation and trigger schemas. SFP carries no Provider-owned Profile claims.
 
-Edit `.proto` sources first. Never hand-edit generated `_pb2.py`, `_pb2.pyi`,
-`_pb2_grpc.py`, or `_pb2_grpc.pyi` files. Regenerate them with the checked-in
-Buf configuration and keep generated code synchronized in the same PR.
+Edit `.proto` sources first. Rust protobuf and gRPC types are generated from
+them at build time and are never checked in. Keep `.proto` sources, schemas,
+contract constants, and shared fixtures synchronized in the same PR.
 
 Endpoint discovery is a filesystem contract and health uses the standard gRPC
 health service; neither requires a custom StateForge protobuf merely to make
@@ -75,10 +82,8 @@ the procedure list appear uniform.
 
 - Review the wire semantics, compatibility, field ownership, presence rules,
   idempotency, and error mapping for the active plan item.
-- Follow the Python Packaging User Guide, PEP 8, PEP 257, PEP 484, and the
-  repository's `pyproject.toml` for generated-package and handwritten code.
 - Tests are automated behavioral gates. Do not substitute manual experiments
   or qualitatively review test files unless requested.
-- Run Buf lint and generation checks plus Ruff, strict mypy, pytest, package
-  build, and strict MkDocs build where applicable.
+- Run Buf lint, format, and breaking checks plus `cargo fmt`, Clippy with
+  warnings denied, `cargo test` on stable and Rust 1.85, and `cargo doc`.
 - Preserve unrelated files, including the untracked `.idea/` directory.

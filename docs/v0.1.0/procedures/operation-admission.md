@@ -16,55 +16,46 @@ This example follows an Nginx restart from the Agent's immutable request to a
 single systemd Provider dispatch. It deliberately stops at admission: the
 operation lifecycle reports whether the restart later succeeds or fails.
 
-```stateforge-entity-flow
-source: operation-admission-overview.yaml
-```
-
-## Interactive walkthrough
+## Sequence diagram
 
 Choose a scenario to see the components, retained state, and dispatch boundary
 change step by step.
 
-```stateforge-procedure
-source: operation-admission.yaml
-scenario: first-admission
-```
-
-??? info "Operation admission sequence"
-
-    ```mermaid
-    sequenceDiagram
-        participant Agent as StateForge Agent
-        participant Service as Admission Service
-        participant Registry as Admission Registry
-        participant Provider as Provider Implementation
-
-        Agent->>Service: StartOperation(request)
-        Service->>Service: Validate structure and live fences
-        Service->>Service: Validate declaration and payload
-        Service->>Service: Fingerprint immutable invocation
-        Service->>Registry: Look up operation_id
-
-        alt Matching retained fingerprint
-            Registry-->>Service: Existing admission record
-            Service-->>Agent: RESOLVED_EXISTING
-        else Same ID, different fingerprint
-            Registry-->>Service: Fingerprint conflict
-            Service-->>Agent: ALREADY_EXISTS + IDEMPOTENCY_CONFLICT
-        else Record expired
-            Registry-->>Service: Expiry tombstone
-            Service-->>Agent: OPERATION_RECORD_EXPIRED
-        else Record absent and RESOLVE_ONLY
-            Registry-->>Service: No verifiable record
-            Service-->>Agent: OPERATION_RECORD_UNAVAILABLE
-        else Record absent and admission allowed
-            Service->>Service: Check deadline, prerequisites, and capacity
-            Service->>Registry: Atomically create admission record
-            Registry-->>Service: Record created
-            Service->>Provider: Dispatch exactly once
-            Service-->>Agent: ACCEPTED_NEW
-        end
-    ```
+> **Operation admission sequence**
+>
+> ```mermaid
+> sequenceDiagram
+>     participant Agent as StateForge Agent
+>     participant Service as Admission Service
+>     participant Registry as Admission Registry
+>     participant Provider as Provider Implementation
+>
+>     Agent->>Service: StartOperation(request)
+>     Service->>Service: Validate structure and live fences
+>     Service->>Service: Validate declaration and payload
+>     Service->>Service: Fingerprint immutable invocation
+>     Service->>Registry: Look up operation_id
+>
+>     alt Matching retained fingerprint
+>         Registry-->>Service: Existing admission record
+>         Service-->>Agent: RESOLVED_EXISTING
+>     else Same ID, different fingerprint
+>         Registry-->>Service: Fingerprint conflict
+>         Service-->>Agent: ALREADY_EXISTS + IDEMPOTENCY_CONFLICT
+>     else Record expired
+>         Registry-->>Service: Expiry tombstone
+>         Service-->>Agent: OPERATION_RECORD_EXPIRED
+>     else Record absent and RESOLVE_ONLY
+>         Registry-->>Service: No verifiable record
+>         Service-->>Agent: OPERATION_RECORD_UNAVAILABLE
+>     else Record absent and admission allowed
+>         Service->>Service: Check deadline, prerequisites, and capacity
+>         Service->>Registry: Atomically create admission record
+>         Registry-->>Service: Record created
+>         Service->>Provider: Dispatch exactly once
+>         Service-->>Agent: ACCEPTED_NEW
+>     end
+> ```
 
 ## Who implements Operation Admission
 
@@ -84,55 +75,46 @@ identity, limits, fingerprint algorithm, and context-independent validators.
 It does not store operation records, authorize work, evaluate live readiness,
 or dispatch Provider behavior.
 
-## Using the Python contract
-
-Install the generated contracts and gRPC runtime:
-
-```console
-python -m pip install stateforge-protocol grpcio
-```
+## Using the Rust contract
 
 ### Contract sources
 
 | Source | Responsibility |
 | --- | --- |
-| [`operation_admission.proto`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/proto/stateforge_protocol/sfp/operation_admission/v1/operation_admission.proto) | Defines `StartOperation`, request and response messages, admission modes, dispositions, records, and structured errors. |
-| [`contract.py`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/operation_admission/v1/contract.py) | Owns the canonical service identity, message limits, identifier bounds, JSON limits, and stable error mappings. |
-| [`validation.py`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/operation_admission/v1/validation.py) | Validates requests, responses, errors, and exchanges, and computes canonical invocation content and fingerprints. |
-| [`operation_admission.schema.json`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/operation_admission/v1/operation_admission.schema.json) | Defines the complete lowerCamelCase ProtoJSON projection used for structural validation and conformance tooling. |
+| [`operation_admission.proto`](../../../proto/stateforge_protocol/sfp/operation_admission/v1/operation_admission.proto) | Defines `StartOperation`, request and response messages, admission modes, dispositions, records, and structured errors. |
+| [`contract.rs`](../../../src/sfp/operation_admission/v1/contract.rs) | Owns message limits, JSON limits, and the reason-to-status rejection table (`admission_error_contract`). |
+| [`validation.rs`](../../../src/sfp/operation_admission/v1/validation.rs) | Validates requests, responses, records, errors, rejections, and exchanges, and computes canonical invocation content and fingerprints. |
+| [`declared_schema.rs`](../../../src/sfp/declared_schema.rs) | Validates the payload against the operation's input schema from the accepted manifest. |
 
-### Python API surface
+### Rust API surface
 
-| Purpose | Python API |
+All paths are under `stateforge_protocol::sfp::operation_admission::v1`.
+
+| Purpose | Rust API |
 | --- | --- |
-| Messages and enums | `operation_admission_pb2` |
-| Asynchronous client stub | `operation_admission_pb2_grpc.OperationAdmissionServiceStub` constructed with a `grpc.aio.Channel` |
-| Server interface | `operation_admission_pb2_grpc.OperationAdmissionServiceServicer` |
-| Server registration | `operation_admission_pb2_grpc.add_OperationAdmissionServiceServicer_to_server` |
-| Service identity, bounds, and error mappings | `stateforge_protocol.sfp.operation_admission.v1.contract` |
-| Validation and canonical fingerprints | `stateforge_protocol.sfp.operation_admission.v1.validation` |
+| Messages and enums | `StartOperationRequest`, `StartOperationResponse`, `AdmissionMode`, ... |
+| gRPC client | `operation_admission_service_client::OperationAdmissionServiceClient` |
+| gRPC server trait and wrapper | `operation_admission_service_server::{OperationAdmissionService, OperationAdmissionServiceServer}` |
+| Limits and rejection table | `contract` |
+| Validation and fingerprints | `validation` |
 
-Import the public contract through its versioned package:
+```rust
+use stateforge_protocol::sfp::operation_admission::v1::validation::{
+    validate_admission_exchange, validate_start_operation_request,
+};
 
-```python
-from stateforge_protocol.sfp.operation_admission.v1 import (
-    operation_admission_pb2,
-    operation_admission_pb2_grpc,
-    validation,
-)
-
-validation.validate_start_operation_request(request)
-
-stub = operation_admission_pb2_grpc.OperationAdmissionServiceStub(channel)
-response = await stub.StartOperation(request, timeout=5.0)
-
-validation.validate_admission_exchange(request, response)
+validate_start_operation_request(&request)?;
+let response = client.start_operation(request.clone()).await?.into_inner();
+validate_admission_exchange(&request, &response)?;
 ```
 
-Generated protobuf classes enforce wire types, not the complete StateForge
-contract. Both peers must enforce the byte limits from `contract.py`, call the
-public validators, and then apply the live session, manifest, schema,
-readiness, persistence, and authorization checks owned by their runtime.
+A rejected call carries an `OperationAdmissionErrorDetail`; check it together
+with the call's status using `validate_admission_rejection(&detail, status.code())`.
+
+Generated protobuf types enforce wire types, not the complete StateForge
+contract. The validators enforce the byte limits; peers then apply the live
+session, manifest, schema, readiness, persistence, and authorization checks
+owned by their runtime.
 
 ## Wire contract
 
@@ -159,53 +141,53 @@ fingerprint.
 `StartOperationRequest` deliberately separates the immutable semantic
 invocation from fields needed to validate the current call.
 
-=== "Field reference"
+**Field reference**
 
-    | Field | Meaning |
-    | --- | --- |
-    | `session_binding` | Current Provider installation, endpoint generation, and negotiated session expected for this call. These fields fence the transport call and are excluded from the invocation fingerprint. |
-    | `invocation` | Complete immutable operation attempt. Reusing its `operation_id` with different semantic content is an idempotency conflict. |
-    | `admission_mode` | Whether an absent record may be created or may only be resolved. This recovery control is excluded from the fingerprint. |
+| Field | Meaning |
+| --- | --- |
+| `session_binding` | Current Provider installation, endpoint generation, and negotiated session expected for this call. These fields fence the transport call and are excluded from the invocation fingerprint. |
+| `invocation` | Complete immutable operation attempt. Reusing its `operation_id` with different semantic content is an idempotency conflict. |
+| `admission_mode` | Whether an absent record may be created or may only be resolved. This recovery control is excluded from the fingerprint. |
 
-=== "Example request"
+**Example request**
 
-    ``` { .json .annotate title="StartOperationRequest" }
-    {
-      "sessionBinding": {
-        "expectedProviderInstanceId": "11111111-1111-4111-8111-111111111111 (1)",
-        "expectedEndpointGeneration": "42",
-        "expectedSessionId": "session-admission-42"
+```json
+{
+  "sessionBinding": {
+    "expectedProviderInstanceId": "11111111-1111-4111-8111-111111111111",
+    "expectedEndpointGeneration": "42",
+    "expectedSessionId": "session-admission-42"
+  },
+  "invocation": {
+    "operationId": "22222222-2222-4222-8222-222222222222",
+    "operationIdentifier": "example.database/maintenance.compact@1",
+    "payload": {
+      "resource": {
+        "cluster": "primary",
+        "region": "eu-west-1"
       },
-      "invocation": {
-        "operationId": "22222222-2222-4222-8222-222222222222 (2)",
-        "operationIdentifier": "example.database/maintenance.compact@1 (3)",
-        "payload": {
-          "resource": {
-            "cluster": "primary",
-            "region": "eu-west-1"
-          },
-          "maxDurationSeconds": 300,
-          "mode": "online"
-        },
-        "executionDeadline": "2026-09-20T12:00:00Z",
-        "contract": {
-          "manifestRevision": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa (4)"
-        },
-        "executionContext": {
-          "authority": "policy-run-123",
-          "requestedBy": "control-plane"
-        }
-      },
-      "admissionMode": "ADMISSION_MODE_ADMIT_OR_RESOLVE (5)"
+      "maxDurationSeconds": 300,
+      "mode": "online"
+    },
+    "executionDeadline": "2026-09-20T12:00:00Z",
+    "contract": {
+      "manifestRevision": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "executionContext": {
+      "authority": "policy-run-123",
+      "requestedBy": "control-plane"
     }
-    ```
+  },
+  "admissionMode": "ADMISSION_MODE_ADMIT_OR_RESOLVE"
+}
+```
 
-    1.  Fences this call to one active Provider session.
-    2.  Remains unchanged across every retry of this logical operation.
-    3.  Selects the accepted manifest declaration and its input schema.
-    4.  Pins the exact declaration snapshot used to validate the invocation.
-    5.  Allows creation or resolution; recovery can instead use
-        `ADMISSION_MODE_RESOLVE_ONLY`.
+- `expectedProviderInstanceId`: Fences this call to one active Provider session.
+- `operationId`: Remains unchanged across every retry of this logical operation.
+- `operationIdentifier`: Selects the accepted manifest declaration and its input schema.
+- `manifestRevision`: Pins the exact declaration snapshot used to validate the invocation.
+- `admissionMode`: Allows creation or resolution; recovery can instead use
+  `ADMISSION_MODE_RESOLVE_ONLY`.
 
 ### Session binding
 
@@ -356,59 +338,59 @@ Capability Assessment result.
 Successful responses have exactly two dispositions. Zero/`UNSPECIFIED` is
 invalid.
 
-=== "Disposition reference"
+**Disposition reference**
 
-    | Disposition | Meaning |
-    | --- | --- |
-    | `ACCEPTED_NEW` | One admission record was created atomically and the operation was dispatched once. |
-    | `RESOLVED_EXISTING` | A retained record with the same operation ID and fingerprint was returned. No second dispatch occurred. |
+| Disposition | Meaning |
+| --- | --- |
+| `ACCEPTED_NEW` | One admission record was created atomically and the operation was dispatched once. |
+| `RESOLVED_EXISTING` | A retained record with the same operation ID and fingerprint was returned. No second dispatch occurred. |
 
-=== "Accepted response"
+**Accepted response**
 
-    ``` { .json .annotate title="StartOperationResponse · accepted" }
-    {
-      "providerInstanceId": "11111111-1111-4111-8111-111111111111",
-      "endpointGeneration": "42",
-      "sessionId": "session-admission-42",
-      "manifestRevision": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      "disposition": "ADMISSION_DISPOSITION_ACCEPTED_NEW (1)",
-      "record": {
-        "operationId": "22222222-2222-4222-8222-222222222222",
-        "requestFingerprint": "sha256:6f555da004a09c3aba919883a19ede8de6cd424d59e1696954fb10aec2f416df (2)",
-        "admittedAt": "2026-09-19T12:00:00Z",
-        "recordExpiresAt": "2026-09-20T12:00:00Z",
-        "admittedEndpointGeneration": "42"
-      }
-    }
-    ```
+```json
+{
+  "providerInstanceId": "11111111-1111-4111-8111-111111111111",
+  "endpointGeneration": "42",
+  "sessionId": "session-admission-42",
+  "manifestRevision": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "disposition": "ADMISSION_DISPOSITION_ACCEPTED_NEW",
+  "record": {
+    "operationId": "22222222-2222-4222-8222-222222222222",
+    "requestFingerprint": "sha256:6f555da004a09c3aba919883a19ede8de6cd424d59e1696954fb10aec2f416df",
+    "admittedAt": "2026-09-19T12:00:00Z",
+    "recordExpiresAt": "2026-09-20T12:00:00Z",
+    "admittedEndpointGeneration": "42"
+  }
+}
+```
 
-    1.  Confirms that this call created the admission record.
-    2.  Identifies the exact immutable invocation retained under the operation
-        ID.
+- `disposition`: Confirms that this call created the admission record.
+- `requestFingerprint`: Identifies the exact immutable invocation retained under the operation
+  ID.
 
-=== "Resolved response"
+**Resolved response**
 
-    ``` { .json .annotate title="StartOperationResponse · resolved" }
-    {
-      "providerInstanceId": "11111111-1111-4111-8111-111111111111",
-      "endpointGeneration": "42",
-      "sessionId": "session-reconnected-42 (1)",
-      "manifestRevision": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      "disposition": "ADMISSION_DISPOSITION_RESOLVED_EXISTING (2)",
-      "record": {
-        "operationId": "22222222-2222-4222-8222-222222222222",
-        "requestFingerprint": "sha256:6f555da004a09c3aba919883a19ede8de6cd424d59e1696954fb10aec2f416df",
-        "admittedAt": "2026-09-19T12:00:00Z",
-        "recordExpiresAt": "2026-09-20T12:00:00Z",
-        "admittedEndpointGeneration": "42 (3)"
-      }
-    }
-    ```
+```json
+{
+  "providerInstanceId": "11111111-1111-4111-8111-111111111111",
+  "endpointGeneration": "42",
+  "sessionId": "session-reconnected-42",
+  "manifestRevision": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "disposition": "ADMISSION_DISPOSITION_RESOLVED_EXISTING",
+  "record": {
+    "operationId": "22222222-2222-4222-8222-222222222222",
+    "requestFingerprint": "sha256:6f555da004a09c3aba919883a19ede8de6cd424d59e1696954fb10aec2f416df",
+    "admittedAt": "2026-09-19T12:00:00Z",
+    "recordExpiresAt": "2026-09-20T12:00:00Z",
+    "admittedEndpointGeneration": "42"
+  }
+}
+```
 
-    1.  The retry may use a new session binding without changing the
-        invocation fingerprint.
-    2.  Confirms that no new record or dispatch was created.
-    3.  Preserves the generation that originally admitted the operation.
+- `sessionId`: The retry may use a new session binding without changing the
+  invocation fingerprint.
+- `disposition`: Confirms that no new record or dispatch was created.
+- `admittedEndpointGeneration`: Preserves the generation that originally admitted the operation.
 
 Every response echoes the current Provider installation, generation, session,
 and pinned manifest revision. The Agent validates these fields against its
@@ -447,22 +429,22 @@ delay, and sanitized explanation.
 | Resolve-only request has no verifiably retained record | `FAILED_PRECONDITION` | `OPERATION_RECORD_UNAVAILABLE` | Outcome is unresolved. Do not automatically dispatch or manufacture failure/success. |
 | A retained tombstone proves the record expired | `FAILED_PRECONDITION` | `OPERATION_RECORD_EXPIRED` | Outcome is unresolved. Escalate to a later decision-maker; expiry is not retry authorization. |
 
-??? example "Example structured rejection"
-
-    ``` { .json .annotate title="OperationAdmissionErrorDetail" }
-    {
-      "operationId": "22222222-2222-4222-8222-222222222222 (1)",
-      "reason": "ADMISSION_ERROR_REASON_IDEMPOTENCY_CONFLICT (2)",
-      "retryable": false,
-      "explanation": "The operation ID is already bound to different immutable content. (3)"
-    }
-    ```
-
-    1.  Correlates the rejection when the submitted operation ID was valid.
-    2.  Supplies the stable machine-readable reason paired with
-        `ALREADY_EXISTS`.
-    3.  Adds bounded, sanitized context; software must branch on `reason`, not
-        this explanation.
+> **Example structured rejection**
+>
+> ```json
+> {
+>   "operationId": "22222222-2222-4222-8222-222222222222",
+>   "reason": "ADMISSION_ERROR_REASON_IDEMPOTENCY_CONFLICT",
+>   "retryable": false,
+>   "explanation": "The operation ID is already bound to different immutable content."
+> }
+> ```
+>
+> - `operationId`: Correlates the rejection when the submitted operation ID was valid.
+> - `reason`: Supplies the stable machine-readable reason paired with
+>   `ALREADY_EXISTS`.
+> - `explanation`: Adds bounded, sanitized context; software must branch on `reason`, not
+>   this explanation.
 
 `retry_after` may appear only when `retryable` is true. Retryable means the
 same immutable request may be attempted according to the table; it does not
@@ -497,11 +479,8 @@ state loss.
 
 ## Structural limits
 
-The package ships
-`stateforge_protocol/sfp/operation_admission/v1/operation_admission.schema.json`.
-It validates complete ProtoJSON projections using lowerCamelCase names and
-`MessageToDict(message, always_print_fields_with_no_presence=True)`. Proto3
-defaults are not wildcards: missing nested messages, empty identifiers,
+The validators check these limits on the typed messages. Proto3 defaults are
+not wildcards: missing nested messages, empty identifiers,
 generation zero, and `UNSPECIFIED` enums are invalid.
 
 | Limit | Maximum |

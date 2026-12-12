@@ -28,12 +28,14 @@ next procedure in the same pull request.
 - The Developer RPC Library and Provider implementation run in the same
   Provider process.
 - SFP uses one multiplexed local gRPC channel per active Provider endpoint.
-- `stateforge-protocol` owns protobuf sources and generated bindings, fixed
+- `stateforge-protocol` owns protobuf sources and the Rust crate built from
+  them, fixed
   service identities, versioned procedure limits, shared scalar semantics,
   endpoint descriptor semantics, context-independent validation, and the
   aggregate shared-endpoint procedure inventory and transport ceilings.
-- `stateforge-provider-python` owns generic Provider server and
-  author-facing runtime behavior, not vendor-specific integrations.
+- The Provider runtime (`stateforge-provider-python` today, the Rust Provider
+  Runtime next) owns generic Provider server and author-facing runtime
+  behavior, not vendor-specific integrations.
 - `stateforge-agent` owns Agent-side coordination, workspaces, and
   BackupEngine tooling without embedding vendor knowledge.
 - Agent and Provider may add validation only when it depends on local process,
@@ -41,13 +43,13 @@ next procedure in the same pull request.
   Protocol validation failures into their local error surfaces rather than
   redefining the rule.
 - Each versioned procedure exposes its context-independent semantics through a
-  public `validation.py`. Keep that module domain-focused: its exports are the
-  procedure error type and message or exchange validators, not generic parsing
-  helpers.
-- Reuse private `stateforge_protocol.sfp._validation` mechanics for packaged
-  schemas, ProtoJSON projection, scalar translation, resource-bounded JSON,
-  and canonicalization. That private module must not own procedure constants,
-  schema paths, service identities, or runtime-state policy.
+  public `sfp::<procedure>::v1::validation` module. Keep it domain-focused: its
+  exports are the procedure error type and message or exchange validators, not
+  generic parsing helpers.
+- Reuse the crate-private `sfp::field` checks and the shared `json_value`,
+  `canonical_json`, `fingerprint`, and `declared_schema` modules. Shared
+  modules must not own procedure constants, service identities, or
+  runtime-state policy.
 - Isolate a complex procedure-only algorithm in a private module beside the
   procedure when doing so keeps the public validator readable. Preserve public
   validator paths, signatures, return types, and errors consumed by Agent and
@@ -106,11 +108,10 @@ proof of interoperability. Reconcile the inventory against the final diff and
 name any repository or procedure that was not inspected before claiming the
 boundary is complete.
 
-For a new procedure, add an architectural test proving that its public
-`validation.py` does not reintroduce shared schema loading, ProtoJSON,
-canonicalization, or traversal machinery. Test the private shared mechanism
-once, then test the procedure's observable domain semantics through its public
-validator.
+A new procedure's `validation` module must not reintroduce field checks,
+Struct traversal, canonicalization, or schema loading that a shared module
+already owns. Test each shared mechanism once, then test the procedure's
+observable domain semantics through its public validator.
 
 ## Respect cross-repository delivery order
 
@@ -139,6 +140,6 @@ and Provider-controlled; do not make it a universal runtime requirement.
 
 Exercise success, invalid input, incompatible versions, deadlines,
 disconnection, replay, and cancellation where they apply. Run Buf lint,
-generation/freshness and compatibility checks for contracts, plus every
-configured Ruff, mypy, pytest, package-build, and MkDocs gate in the affected
-repository.
+format and compatibility checks for contracts, plus every configured gate in
+the affected repository (in Protocol: `cargo fmt`, Clippy, `cargo test` on
+stable and Rust 1.85, and `cargo doc`).

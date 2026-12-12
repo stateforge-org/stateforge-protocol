@@ -266,16 +266,16 @@ no separate presentation RPC. The Control Plane resolves component
 identifiers through its renderer registry, binds the current runtime data,
 applies its active skin, and renders the surface.
 
-For the exact service envelope, revision construction, limits, and public
-Python validators, return to
+For the exact service envelope, revision construction, limits, and Rust
+validators, return to
 [Provider manifest exchange](provider-manifest.md).
 
-## Using the Python contract
+## Using the Rust contract
 
 | Module | Responsibility |
 | --- | --- |
-| [`contract.py`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/manifest/v1/contract.py) | Owns generic wire limits, repetition safety identifiers, renderer-metadata bounds, and component-tree bounds—not the Control Plane renderer catalog. |
-| [`validation.py`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/manifest/v1/validation.py) | Exposes complete Manifest Exchange validation, independent presentation acceptance, presentation revision calculation, and presentation fallback. |
+| [`contract.rs`](../../../src/sfp/manifest/v1/contract.rs) | Owns generic wire limits, repetition safety identifiers, renderer-metadata bounds, and component-tree bounds, not the Control Plane renderer catalog. |
+| [`validation.rs`](../../../src/sfp/manifest/v1/validation.rs) | Exposes complete Manifest Exchange validation, independent presentation acceptance, presentation revision calculation, and presentation fallback. |
 
 Provider and Agent implementations should use these generic Protocol
 definitions for wire validation and resource limits. The Control Plane owns

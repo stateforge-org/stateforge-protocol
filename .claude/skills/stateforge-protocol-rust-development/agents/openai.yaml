@@ -1,0 +1,4 @@
+interface:
+  display_name: "StateForge Protocol Rust Development"
+  short_description: "The Rust Protocol crate"
+  default_prompt: "Use $stateforge-protocol-rust-development for SFP contracts, validation, and packaging in the stateforge-protocol Rust crate."

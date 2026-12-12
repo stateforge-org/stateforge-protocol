@@ -5,34 +5,9 @@ the Agent and Provider enforce it while making decisions that depend on their
 own live state. A rule should have one authoritative owner, even when both
 runtimes enforce it at their side of an RPC boundary.
 
-<div class="sf-docs-card-grid">
-  <article class="sf-docs-card">
-    <span class="sf-docs-card__label">PORTABLE CONTRACT</span>
-    <h3>Protocol</h3>
-    <p>
-      Defines wire shapes, fixed identities, limits, canonical values, state
-      transitions, and every validity decision that independent
-      implementations must make the same way.
-    </p>
-  </article>
-  <article class="sf-docs-card">
-    <span class="sf-docs-card__label">CLIENT RUNTIME</span>
-    <h3>Agent</h3>
-    <p>
-      Owns discovery trust, the selected endpoint and session, request
-      construction, availability, retries, caches, cursors, and orchestration.
-    </p>
-  </article>
-  <article class="sf-docs-card">
-    <span class="sf-docs-card__label">SERVER RUNTIME</span>
-    <h3>Provider</h3>
-    <p>
-      Owns the serving process, endpoint publication, declaration snapshots,
-      target inspection, operation execution, trigger retention, and optional
-      persistence.
-    </p>
-  </article>
-</div>
+- **Protocol:** Defines wire shapes, fixed identities, limits, canonical values, state transitions, and every validity decision that independent implementations must make the same way.
+- **Agent:** Owns discovery trust, the selected endpoint and session, request construction, availability, retries, caches, cursors, and orchestration.
+- **Provider:** Owns the serving process, endpoint publication, declaration snapshots, target inspection, operation execution, trigger retention, and optional persistence.
 
 ## Decide where a rule belongs
 
@@ -52,12 +27,12 @@ flowchart TD
 | Does the decision require the Agent's current observation or policy? | Agent | Whether a descriptor file is trusted, a session is current, or a retry remains eligible |
 | Does the decision require the serving process or managed target? | Provider | Whether the process is stopping, a requirement is satisfied, or an operation record still exists |
 
-!!! important "Import the rule; do not mirror it"
-
-    A copied service name, limit, regular expression, or semantic check is a
-    second contract even when its value currently matches. Agent and Provider
-    implementations import the Protocol-owned definition and add only their
-    live-state checks.
+> **Import the rule; do not mirror it**
+>
+> A copied service name, limit, regular expression, or semantic check is a
+> second contract even when its value currently matches. Agent and Provider
+> implementations import the Protocol-owned definition and add only their
+> live-state checks.
 
 ## Ownership through the SFP lifecycle
 
@@ -114,16 +89,16 @@ Consumers use the public surface that owns the rule they are enforcing.
 
 | Surface | Responsibility |
 | --- | --- |
-| Generated `*_pb2` and `*_pb2_grpc` modules | Protobuf messages, enums, client stubs, servicer bases, and registration helpers |
-| Versioned `contract.py` | Service identity, message bounds, collection limits, identifiers, and stable procedure constants |
-| Versioned `validation.py` | Context-independent message and exchange validation with a procedure-owned error surface |
-| [`primitives.py`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/primitives.py) | Scalar semantics shared by multiple procedures |
-| [`endpoint_discovery.v1.contract`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/endpoint_discovery/v1/contract.py) | Complete filesystem descriptor document contract and parser |
-| [`health_contract.py`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/health_contract.py) | StateForge's use of the standard gRPC Health service |
-| [`shared_endpoint.py`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/shared_endpoint.py) | Complete service inventory and Provider-oriented transport ceilings |
-| [`recovery.py`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/recovery.py) | Identity continuity across two independently validated sessions |
-
-See [Python contracts](python-contracts.md) for imports and usage examples.
+| Generated types in `sfp::<procedure>::v1` | Protobuf messages, enums, gRPC clients, and server traits with their service wrappers |
+| `sfp::<procedure>::v1::contract` | Service identity, message bounds, collection limits, identifiers, and stable procedure constants |
+| `sfp::<procedure>::v1::validation` | Context-independent message and exchange validation with a procedure-owned error type |
+| [`primitives`](../../../src/sfp/primitives.rs) | Scalar semantics shared by multiple procedures |
+| [`canonical_json`](../../../src/sfp/canonical_json.rs) and [`fingerprint`](../../../src/sfp/fingerprint.rs) | RFC 8785 canonical JSON and the `sha256:` fingerprints and revisions built on it |
+| [`declared_schema`](../../../src/sfp/declared_schema.rs) | Offline validation of payloads against manifest-declared JSON Schemas |
+| [`endpoint_discovery::v1`](../../../src/sfp/endpoint_discovery/v1/descriptor.rs) | Complete filesystem descriptor document contract and parser |
+| [`health`](../../../src/sfp/health.rs) | StateForge's use of the standard gRPC Health service |
+| [`shared_endpoint`](../../../src/sfp/shared_endpoint.rs) | Complete service inventory and Provider-oriented transport ceilings |
+| [`recovery`](../../../src/sfp/recovery.rs) | Identity continuity across two independently validated sessions |
 
 ## Keep runtime state outside Protocol
 
@@ -133,10 +108,10 @@ process, run a requirement check, authorize an operation, manage a retry, or
 prove that retained state still exists.
 
 Agent and Provider implementations may wrap a public validator to translate
-its error or combine it with local state. They must not import the private
-`stateforge_protocol.sfp._validation` module. That module contains reusable
-validation mechanics for the Protocol package; it is not an alternative public
-contract.
+its error or combine it with local state. The field checks the validators share
+are private to the crate; only their error types (`sfp::field::FieldError` and
+`FieldRule`) are public, so a consumer reports a violation without being able
+to assemble an alternative contract from the pieces.
 
 If a context-independent rule is missing, add it to the owning Protocol
 procedure. If a decision requires current state, keep it in the runtime that

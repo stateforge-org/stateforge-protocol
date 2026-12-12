@@ -11,40 +11,10 @@ generation, runtime ID, session ID, manifest revision, or request fingerprint
 is useful only inside the validated local boundary and for the purpose defined
 by its procedure.
 
-<div class="sf-docs-card-grid sf-docs-card-grid--two">
-  <article class="sf-docs-card">
-    <span class="sf-docs-card__label">HOST</span>
-    <h3>Protect the local boundary</h3>
-    <p>
-      Service users, groups, directory ownership, and Unix permissions decide
-      which processes may publish or reach an endpoint.
-    </p>
-  </article>
-  <article class="sf-docs-card">
-    <span class="sf-docs-card__label">ENDPOINT</span>
-    <h3>Validate one observation</h3>
-    <p>
-      The Agent correlates descriptor bytes, filename, generation, socket path,
-      type, ownership, group, and mode before connecting.
-    </p>
-  </article>
-  <article class="sf-docs-card">
-    <span class="sf-docs-card__label">SESSION</span>
-    <h3>Fence every exchange</h3>
-    <p>
-      Bootstrap confirms the selected endpoint and creates a fresh session.
-      Later procedures carry the current generation, session, and declaration.
-    </p>
-  </article>
-  <article class="sf-docs-card">
-    <span class="sf-docs-card__label">WORK</span>
-    <h3>Authorize outside the wire contract</h3>
-    <p>
-      SFP transports approved work. Agent policy and Provider runtime checks
-      decide whether that work is allowed and currently safe to admit.
-    </p>
-  </article>
-</div>
+- **Protect the local boundary:** Service users, groups, directory ownership, and Unix permissions decide which processes may publish or reach an endpoint.
+- **Validate one observation:** The Agent correlates descriptor bytes, filename, generation, socket path, type, ownership, group, and mode before connecting.
+- **Fence every exchange:** Bootstrap confirms the selected endpoint and creates a fresh session. Later procedures carry the current generation, session, and declaration.
+- **Authorize outside the wire contract:** SFP transports approved work. Agent policy and Provider runtime checks decide whether that work is allowed and currently safe to admit.
 
 ## Trust is established in layers
 
@@ -110,12 +80,12 @@ Only then may the Agent open a provisional channel. Bootstrap must still
 confirm the same Provider identity and endpoint generation before any later
 procedure is allowed.
 
-!!! danger "Filesystem access is part of the security boundary"
-
-    A process that can replace trusted descriptors or sockets can attempt to
-    impersonate a Provider. SFP message validation does not repair a
-    compromised directory, service account, Agent process, Provider process,
-    or privileged host administrator.
+> **Filesystem access is part of the security boundary**
+>
+> A process that can replace trusted descriptors or sockets can attempt to
+> impersonate a Provider. SFP message validation does not repair a
+> compromised directory, service account, Agent process, Provider process,
+> or privileged host administrator.
 
 See [Endpoint discovery and channel establishment](../procedures/endpoint-discovery.md)
 for the complete publication and validation order.
@@ -221,8 +191,6 @@ state instead of manufacturing success, failure, or permission to try again.
 See [Disconnection and recovery](../procedures/disconnection-recovery.md) and
 [SFP status and error handling](status-errors.md).
 
-## Implementation checklist
-
 ### Deployment
 
 - Protect the discovery directory with a dedicated ownership and group policy.
@@ -259,11 +227,11 @@ See [Disconnection and recovery](../procedures/disconnection-recovery.md) and
 
 | Source | Security responsibility |
 | --- | --- |
-| [`endpoint_discovery/v1/contract.py`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/endpoint_discovery/v1/contract.py) | Descriptor identity, filenames, modes, bounds, deterministic serialization, and complete document parsing |
-| [`bootstrap/v1/contract.py`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/bootstrap/v1/contract.py) and [`validation.py`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/bootstrap/v1/validation.py) | Bootstrap service identity, message limits, wire versions, endpoint confirmation, runtime identity, and session shape |
-| [`shared_endpoint.py`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/shared_endpoint.py) | Aggregate send and receive ceilings for the multiplexed endpoint |
-| [`manifest/v1/validation.py`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/manifest/v1/validation.py) | Declaration validation, safe embedded schemas, canonical revision, and response correlation |
-| Versioned procedure `contract.py` and `validation.py` modules | Procedure bounds and context-independent semantic validation |
+| [`endpoint_discovery/v1/contract.rs`](../../../src/sfp/endpoint_discovery/v1/contract.rs) and [`descriptor.rs`](../../../src/sfp/endpoint_discovery/v1/descriptor.rs) | Descriptor identity, filenames, modes, bounds, deterministic serialization, and complete document parsing |
+| [`bootstrap/v1/contract.rs`](../../../src/sfp/bootstrap/v1/contract.rs) and [`validation.rs`](../../../src/sfp/bootstrap/v1/validation.rs) | Bootstrap service identity, message limits, wire versions, endpoint confirmation, runtime identity, and session shape |
+| [`shared_endpoint.rs`](../../../src/sfp/shared_endpoint.rs) | Aggregate send and receive ceilings for the multiplexed endpoint |
+| [`manifest/v1/validation.rs`](../../../src/sfp/manifest/v1/validation.rs) | Declaration validation, safe embedded schemas, canonical revision, and response correlation |
+| Versioned procedure `contract` and `validation` modules | Procedure bounds and context-independent semantic validation |
 | Agent and Provider runtimes | Filesystem trust, live-session comparisons, policy, authorization, admission, persistence, logging, and process lifecycle |
 
 For the ownership split behind these controls, see

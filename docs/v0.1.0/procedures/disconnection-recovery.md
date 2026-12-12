@@ -9,47 +9,38 @@ cannot roll work back, mark it failed, or authorize a second execution.
 The channel is only the transport. Admitted work and retained protocol state
 have their own lifetimes.
 
-```stateforge-entity-flow
-source: disconnection-recovery-overview.yaml
-```
-
-## Interactive walkthrough
+## Sequence diagram
 
 Choose a scenario to inspect reconnect identity, replacement, missing state,
 lost replies, cursor recovery, trigger replay, and stale-session fencing.
 
-```stateforge-procedure
-source: disconnection-recovery.yaml
-scenario: same-process-reconnect
-```
-
-??? abstract "Recovery sequence"
-
-    ```mermaid
-    sequenceDiagram
-        participant Provider as Provider Runtime
-        participant State as Retained State
-        participant Agent as StateForge Agent
-
-        Provider--xAgent: Active channel closes
-        Agent->>Agent: Set UNKNOWN and stop new admission
-        Note over Provider,State: Existing work and retained state do not change
-
-        Agent->>Provider: Reconnect and run Handshake
-        Provider-->>Agent: Current identity and fresh session
-        Agent->>Agent: Classify identity transition
-        Agent->>Provider: GetManifest and start Health Watch
-        Provider-->>Agent: Accepted manifest and SERVING
-
-        alt Continuity may be proven
-            Agent->>Provider: Resolve admission and resume Watch
-            State-->>Agent: Retained current evidence
-            Provider-->>Agent: Identical pending trigger replay
-        else Prior state cannot be proven
-            Provider-->>Agent: Explicit unavailable or expired reason
-            Agent->>Agent: Preserve indeterminate outcome
-        end
-    ```
+> **Recovery sequence**
+>
+> ```mermaid
+> sequenceDiagram
+>     participant Provider as Provider Runtime
+>     participant State as Retained State
+>     participant Agent as StateForge Agent
+>
+>     Provider--xAgent: Active channel closes
+>     Agent->>Agent: Set UNKNOWN and stop new admission
+>     Note over Provider,State: Existing work and retained state do not change
+>
+>     Agent->>Provider: Reconnect and run Handshake
+>     Provider-->>Agent: Current identity and fresh session
+>     Agent->>Agent: Classify identity transition
+>     Agent->>Provider: GetManifest and start Health Watch
+>     Provider-->>Agent: Accepted manifest and SERVING
+>
+>     alt Continuity may be proven
+>         Agent->>Provider: Resolve admission and resume Watch
+>         State-->>Agent: Retained current evidence
+>         Provider-->>Agent: Identical pending trigger replay
+>     else Prior state cannot be proven
+>         Provider-->>Agent: Explicit unavailable or expired reason
+>         Agent->>Agent: Preserve indeterminate outcome
+>     end
+> ```
 
 ## Who implements recovery
 
@@ -62,61 +53,49 @@ terminal results, and unacknowledged trigger publications. Persistence across
 a process restart is optional, but any state claimed after restart must retain
 its original identity and ordering.
 
-The Protocol package classifies validated identity transitions. The actual
+The Protocol crate classifies validated identity transitions. The actual
 state reconciliation remains in Operation Admission, Operation Lifecycle, and
 Trigger Publication; recovery defines no additional RPC.
-
-## Using the Python contract
 
 ### Contract sources
 
 | Source | Responsibility |
 | --- | --- |
-| [`recovery.py`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/recovery.py) | Defines the identity snapshot, transition classes, and context-independent classifier. |
-| [Endpoint Discovery contract](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/endpoint_discovery/v1/contract.py) | Owns endpoint-generation validity. |
-| [Bootstrap contract](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/bootstrap/v1/contract.py) | Owns session-identifier limits and fresh-session semantics. |
-| [Operation Admission validation](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/operation_admission/v1/validation.py) | Validates safe resolution of uncertain admission. |
-| [Operation Lifecycle validation](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/operation_lifecycle/v1/validation.py) | Validates resumed cursors, snapshot continuity, cancellation decisions, and terminal replay. |
-| [Trigger Publication validation](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/trigger_publication/v1/validation.py) | Validates stream rebinding and immutable publication replay. |
+| [`recovery.rs`](../../../src/sfp/recovery.rs) | Defines the identity snapshot, transition classes, and context-independent classifier. |
+| [Endpoint Discovery contract](../../../src/sfp/endpoint_discovery/v1/contract.rs) | Owns endpoint-generation validity. |
+| [Bootstrap contract](../../../src/sfp/bootstrap/v1/contract.rs) | Owns session-identifier limits and fresh-session semantics. |
+| [Operation Admission validation](../../../src/sfp/operation_admission/v1/validation.rs) | Validates safe resolution of uncertain admission. |
+| [Operation Lifecycle validation](../../../src/sfp/operation_lifecycle/v1/validation.rs) | Validates resumed cursors, snapshot continuity, cancellation decisions, and terminal replay. |
+| [Trigger Publication validation](../../../src/sfp/trigger_publication/v1/validation.rs) | Validates stream rebinding and immutable publication replay. |
 
-There is no `disconnection_recovery.proto`, service, `contract.py`, or
-`validation.py`. Recovery composes the procedures above; `recovery.py` only
+There is no `disconnection_recovery.proto`, service, `contract.rs`, or
+`validation.rs`. Recovery composes the procedures above; `recovery.rs` only
 classifies facts from two sessions that have already passed their owning
 contracts.
 
 ### Classify a reconnect
 
-```python
-from uuid import UUID
+Take each identity from a validated handshake:
 
-from stateforge_protocol.sfp.recovery import (
-    EndpointSessionIdentity,
-    RecoveryKind,
-    classify_recovery,
-)
+```rust
+use stateforge_protocol::sfp::bootstrap::v1::validation::validate_handshake_response;
+use stateforge_protocol::sfp::recovery::{
+    EndpointSessionIdentity, RecoveryKind, classify_recovery,
+};
 
-previous = EndpointSessionIdentity(
-    provider_instance_id=UUID("11111111-1111-4111-8111-111111111111"),
-    endpoint_generation=42,
-    provider_runtime_id=UUID("33333333-3333-4333-8333-333333333333"),
-    session_id="session-42",
-)
-current = EndpointSessionIdentity(
-    provider_instance_id=previous.provider_instance_id,
-    endpoint_generation=43,
-    provider_runtime_id=previous.provider_runtime_id,
-    session_id="session-43",
-)
+let previous = EndpointSessionIdentity::from(&validate_handshake_response(&first)?);
+let current = EndpointSessionIdentity::from(&validate_handshake_response(&second)?);
 
-transition = classify_recovery(previous, current)
-assert transition is RecoveryKind.ENDPOINT_REPLACED
-assert transition.may_reconcile_previous_state
-assert transition.requires_resolve_only
+let transition = classify_recovery(&previous, &current)?;
+assert_eq!(transition, RecoveryKind::EndpointReplaced);
+assert!(transition.may_reconcile_previous_state());
+assert!(transition.requires_resolve_only());
 ```
 
-`classify_recovery` does not open a channel or prove that a record exists. It
-classifies continuity after both endpoint/session identities have already been
-validated.
+`EndpointSessionIdentity::new` builds one from separate values and applies the
+same checks. `classify_recovery` does not open a channel or prove that a record
+exists. It rejects a reused session, a generation that moved backward, and a
+runtime change without a new generation, then classifies continuity.
 
 ## Rebuild trust in order
 
@@ -161,11 +140,11 @@ The four identity fields answer different questions:
 | `PROCESS_RESTARTED` | Greater generation and new runtime | Only from trustworthy restored state | `RESOLVE_ONLY` |
 | `INSTALLATION_REPLACED` | Different Provider instance | No | Do not send the old operation as recovery |
 
-!!! danger "Not a recovery transition"
-
-    Reusing the previous session, moving generation backward, or changing the
-    runtime without changing generation raises `RecoveryContractError`.
-    Reconciliation must stop.
+> **Not a recovery transition**
+>
+> Reusing the previous session, moving generation backward, or changing the
+> runtime without changing generation raises `RecoveryContractError`.
+> Reconciliation must stop.
 
 ## Fence the old channel
 
