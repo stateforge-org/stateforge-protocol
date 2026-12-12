@@ -75,55 +75,46 @@ identity, limits, fingerprint algorithm, and context-independent validators.
 It does not store operation records, authorize work, evaluate live readiness,
 or dispatch Provider behavior.
 
-## Using the Python contract
-
-Install the generated contracts and gRPC runtime:
-
-```console
-python -m pip install stateforge-protocol grpcio
-```
+## Using the Rust contract
 
 ### Contract sources
 
 | Source | Responsibility |
 | --- | --- |
-| [`operation_admission.proto`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/proto/stateforge_protocol/sfp/operation_admission/v1/operation_admission.proto) | Defines `StartOperation`, request and response messages, admission modes, dispositions, records, and structured errors. |
-| [`contract.py`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/operation_admission/v1/contract.py) | Owns the canonical service identity, message limits, identifier bounds, JSON limits, and stable error mappings. |
-| [`validation.py`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/operation_admission/v1/validation.py) | Validates requests, responses, errors, and exchanges, and computes canonical invocation content and fingerprints. |
-| [`operation_admission.schema.json`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/operation_admission/v1/operation_admission.schema.json) | Defines the complete lowerCamelCase ProtoJSON projection used for structural validation and conformance tooling. |
+| [`operation_admission.proto`](../../../proto/stateforge_protocol/sfp/operation_admission/v1/operation_admission.proto) | Defines `StartOperation`, request and response messages, admission modes, dispositions, records, and structured errors. |
+| [`contract.rs`](../../../src/sfp/operation_admission/v1/contract.rs) | Owns message limits, JSON limits, and the reason-to-status rejection table (`admission_error_contract`). |
+| [`validation.rs`](../../../src/sfp/operation_admission/v1/validation.rs) | Validates requests, responses, records, errors, rejections, and exchanges, and computes canonical invocation content and fingerprints. |
+| [`declared_schema.rs`](../../../src/sfp/declared_schema.rs) | Validates the payload against the operation's input schema from the accepted manifest. |
 
-### Python API surface
+### Rust API surface
 
-| Purpose | Python API |
+All paths are under `stateforge_protocol::sfp::operation_admission::v1`.
+
+| Purpose | Rust API |
 | --- | --- |
-| Messages and enums | `operation_admission_pb2` |
-| Asynchronous client stub | `operation_admission_pb2_grpc.OperationAdmissionServiceStub` constructed with a `grpc.aio.Channel` |
-| Server interface | `operation_admission_pb2_grpc.OperationAdmissionServiceServicer` |
-| Server registration | `operation_admission_pb2_grpc.add_OperationAdmissionServiceServicer_to_server` |
-| Service identity, bounds, and error mappings | `stateforge_protocol.sfp.operation_admission.v1.contract` |
-| Validation and canonical fingerprints | `stateforge_protocol.sfp.operation_admission.v1.validation` |
+| Messages and enums | `StartOperationRequest`, `StartOperationResponse`, `AdmissionMode`, ... |
+| gRPC client | `operation_admission_service_client::OperationAdmissionServiceClient` |
+| gRPC server trait and wrapper | `operation_admission_service_server::{OperationAdmissionService, OperationAdmissionServiceServer}` |
+| Limits and rejection table | `contract` |
+| Validation and fingerprints | `validation` |
 
-Import the public contract through its versioned package:
+```rust
+use stateforge_protocol::sfp::operation_admission::v1::validation::{
+    validate_admission_exchange, validate_start_operation_request,
+};
 
-```python
-from stateforge_protocol.sfp.operation_admission.v1 import (
-    operation_admission_pb2,
-    operation_admission_pb2_grpc,
-    validation,
-)
-
-validation.validate_start_operation_request(request)
-
-stub = operation_admission_pb2_grpc.OperationAdmissionServiceStub(channel)
-response = await stub.StartOperation(request, timeout=5.0)
-
-validation.validate_admission_exchange(request, response)
+validate_start_operation_request(&request)?;
+let response = client.start_operation(request.clone()).await?.into_inner();
+validate_admission_exchange(&request, &response)?;
 ```
 
-Generated protobuf classes enforce wire types, not the complete StateForge
-contract. Both peers must enforce the byte limits from `contract.py`, call the
-public validators, and then apply the live session, manifest, schema,
-readiness, persistence, and authorization checks owned by their runtime.
+A rejected call carries an `OperationAdmissionErrorDetail`; check it together
+with the call's status using `validate_admission_rejection(&detail, status.code())`.
+
+Generated protobuf types enforce wire types, not the complete StateForge
+contract. The validators enforce the byte limits; peers then apply the live
+session, manifest, schema, readiness, persistence, and authorization checks
+owned by their runtime.
 
 ## Wire contract
 
@@ -488,11 +479,8 @@ state loss.
 
 ## Structural limits
 
-The package ships
-`stateforge_protocol/sfp/operation_admission/v1/operation_admission.schema.json`.
-It validates complete ProtoJSON projections using lowerCamelCase names and
-`MessageToDict(message, always_print_fields_with_no_presence=True)`. Proto3
-defaults are not wildcards: missing nested messages, empty identifiers,
+The validators check these limits on the typed messages. Proto3 defaults are
+not wildcards: missing nested messages, empty identifiers,
 generation zero, and `UNSPECIFIED` enums are invalid.
 
 | Limit | Maximum |

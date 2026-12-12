@@ -81,58 +81,47 @@ limits, structural schema, state-transition validators, exchange validators,
 and terminal-replay checks. It does not execute operations, retain runtime
 state, or force cancellation.
 
-## Using the Python contract
-
-Install the generated contracts and gRPC runtime:
-
-```console
-python -m pip install stateforge-protocol grpcio
-```
+## Using the Rust contract
 
 ### Contract sources
 
 | Source | Responsibility |
 | --- | --- |
-| [`operation_lifecycle.proto`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/proto/stateforge_protocol/sfp/operation_lifecycle/v1/operation_lifecycle.proto) | Defines Watch, cancellation, snapshots, progress, terminal outcomes, effects, and structured errors. |
-| [`contract.py`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/operation_lifecycle/v1/contract.py) | Owns the canonical service identity and every lifecycle message, result, observer, and diagnostic limit. |
-| [`validation.py`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/operation_lifecycle/v1/validation.py) | Validates requests, responses, snapshots, exchanges, adjacent transitions, cancellation decisions, and terminal replay. |
-| [`operation_lifecycle.schema.json`](https://github.com/stateforge-org/stateforge-protocol/blob/mvp/implementation/src/stateforge_protocol/sfp/operation_lifecycle/v1/operation_lifecycle.schema.json) | Defines complete lowerCamelCase ProtoJSON structures and state-dependent presence rules. |
+| [`operation_lifecycle.proto`](../../../proto/stateforge_protocol/sfp/operation_lifecycle/v1/operation_lifecycle.proto) | Defines Watch, cancellation, snapshots, progress, terminal outcomes, effects, and structured errors. |
+| [`contract.rs`](../../../src/sfp/operation_lifecycle/v1/contract.rs) | Owns every lifecycle message, result, observer, and diagnostic limit. |
+| [`validation.rs`](../../../src/sfp/operation_lifecycle/v1/validation.rs) | Validates requests, responses, snapshots, exchanges, adjacent transitions, cancellation decisions, and terminal replay. |
 
-### Python API surface
+### Rust API surface
 
-| Purpose | Python API |
+All paths are under `stateforge_protocol::sfp::operation_lifecycle::v1`.
+
+| Purpose | Rust API |
 | --- | --- |
-| Messages and enums | `operation_lifecycle_pb2` |
-| Asynchronous client stub | `operation_lifecycle_pb2_grpc.OperationLifecycleServiceStub` |
-| Server interface | `operation_lifecycle_pb2_grpc.OperationLifecycleServiceServicer` |
-| Server registration | `operation_lifecycle_pb2_grpc.add_OperationLifecycleServiceServicer_to_server` |
-| Service identity and limits | `stateforge_protocol.sfp.operation_lifecycle.v1.contract` |
-| Context-independent validation | `stateforge_protocol.sfp.operation_lifecycle.v1.validation` |
+| Messages and enums | `WatchOperationRequest`, `OperationSnapshot`, `OperationState`, ... |
+| gRPC client | `operation_lifecycle_service_client::OperationLifecycleServiceClient` |
+| gRPC server trait and wrapper | `operation_lifecycle_service_server::{OperationLifecycleService, OperationLifecycleServiceServer}` |
+| Limits | `contract` |
+| Validation | `validation` |
 
-Import the public contract through its versioned package:
+An observer validates each Watch response against its request and the last
+sequence it received on the stream:
 
-```python
-from stateforge_protocol.sfp.operation_lifecycle.v1 import (
-    operation_lifecycle_pb2,
-    operation_lifecycle_pb2_grpc,
-    validation,
-)
+```rust
+use stateforge_protocol::sfp::operation_lifecycle::v1::validation::{
+    validate_watch_exchange, validate_watch_operation_request,
+};
 
-validation.validate_watch_operation_request(request)
-stub = operation_lifecycle_pb2_grpc.OperationLifecycleServiceStub(channel)
-
-previous_sequence = None
-async for response in stub.WatchOperation(request, timeout=30.0):
-    validation.validate_watch_exchange(
-        request,
-        response,
-        previous_sequence=previous_sequence,
-    )
-    previous_sequence = response.snapshot.sequence
+validate_watch_operation_request(&request)?;
+let mut stream = client.watch_operation(request.clone()).await?.into_inner();
+let mut previous_sequence = None;
+while let Some(response) = stream.message().await? {
+    validate_watch_exchange(&request, &response, previous_sequence)?;
+    previous_sequence = response.snapshot.as_ref().map(|snapshot| snapshot.sequence);
+}
 ```
 
-Generated protobuf classes enforce wire types, not the complete StateForge
-contract. Both peers must enforce `contract.py` byte limits and apply the live
+Generated protobuf types enforce wire types, not the complete StateForge
+contract. The validators enforce the byte limits; peers then apply the live
 session, retained-record, pinned-schema, persistence, and cancellation checks
 owned by their runtime.
 
@@ -486,10 +475,10 @@ uses `StartOperation` as a Watch fallback.
 | Observers per operation | 16 |
 | Stalled delivery | 30 seconds |
 
-Consumers enforce serialized byte size, recursive depth, finite JSON values,
-timestamp validity, live-session membership, cursor relationships, pinned
-result-schema conformance, and semantic truth in addition to the packaged JSON
-Schema.
+The validators enforce serialized byte size, recursive depth, finite JSON
+values, timestamp validity, and cursor relationships. Consumers add
+live-session membership, pinned result-schema conformance (see
+`sfp::declared_schema`), and semantic truth.
 
 ## Responsibility boundary
 
